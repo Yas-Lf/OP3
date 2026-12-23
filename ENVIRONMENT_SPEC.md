@@ -10,7 +10,7 @@ It does not connect to live RIT.
 
 Build a replay environment in which a policy can trade the OP3 case on recorded runs.
 
-One `run_id` is one episode. The policy acts once per tick. The environment applies fills, fees, limits, the RTM hedge, and settlement, then returns the next state and reward.
+One `run_id` is one episode. The policy acts once per usable tick. The environment applies fills, fees, limits, the RTM hedge, and settlement, then returns the next state and reward.
 
 ## Data
 
@@ -22,12 +22,32 @@ Load:
 - `data/clean/runs.parquet`
 
 Use only runs with `run_quality != "incomplete"`.
+That includes `complete` runs and `minor_gaps` runs.
+A `minor_gaps` run may have a few ticks where `usable` is False.
+
 A tick is tradable only when `usable` is True.
+Tick 0 has no prices. Tick 1 is often unusable. Trading starts on the first usable tick, usually tick 2.
 
 News and volatility columns are already aligned to the tick when they were visible.
 Do not look ahead.
 
 Greeks in the data are per share. One option contract is 100 shares.
+`announced_vol` and `implied_vol` are decimals: `0.17` means 17%.
+`vega` is dollars per share for a 1 vol-point move, so a move from `0.17` to `0.18`.
+
+## Units
+
+Keep these units everywhere in the environment:
+
+| Quantity | Unit |
+|---|---|
+| `announced_vol`, `implied_vol` | decimal, `0.17` = 17% |
+| vol gap used in the edge | vol points, `100 * (announced_vol - implied_vol)` |
+| Greek `delta`, `vega`, `gamma`, `theta` | per share |
+| option position | contracts, long positive |
+| RTM position | shares, long positive |
+| `position_vega` | dollars per 1 vol point: Greek `vega` × 100 × contracts |
+| cash, NLV, fees, P&L, reward | dollars |
 
 ## Case constants
 
@@ -40,22 +60,48 @@ Greeks in the data are per share. One option contract is 100 shares.
 | Option multiplier | 100 |
 | RTM fee | $0.01 per share |
 | Option fee | $1.00 per contract |
-| RTM max trade | 10,000 shares |
+| RTM max trade | 10,000 shares per order |
 | Option max trade | 100 contracts |
 | RTM gross/net limit | 50,000 shares |
 | Option gross limit | 2,500 contracts |
 | Option net limit | 1,000 contracts |
-| Delta band, v1 | hard limit, portfolio delta must stay inside ±7,000 |
+| Delta band, v1 | hard limit, portfolio delta must stay inside ±7,000 after the hedge |
 | Fill rule | buy at ask, sell at bid |
 | Price impact | none |
+| Starting cash | 0 |
+| Cash limit | none; cash may go negative |
 
-Tick 0 has no prices. Tick 1 is often unusable. Trading starts on the first usable tick, usually tick 2.
+Option gross is the sum of absolute option positions.
+Option net is the sum of signed option positions.
+RTM gross and net are both the absolute RTM share position.
+
+## Marks, cash, and NLV
+
+Mark RTM and each option at the current mid.
+
+```text
+NLV = cash
+    + RTM_position * RTM_mid
+    + sum over options of option_position * option_mid * 100
+```
+
+A fill changes cash by the fill price times size times multiplier, then subtracts the fee.
+Buying spends cash. Selling adds cash.
+There is no cash or buying-power check in v1.
+
+The bid/ask spread paid on a fill is:
+
+```text
+spread_cost = abs(fill_price - mid) * size * multiplier
+```
+
+`costs` on a tick are the option fees, the RTM fees, and those spread costs.
 
 ## Decision clock
 
 **One tick is one decision.**
 
-The policy may trade every tick, including doing nothing.
+The policy may trade every usable tick, including doing nothing.
 
 > **Standing rule:** act every tick, but judge a volatility trade over a later horizon.
 > A 3-tick window is too short for this case.
@@ -66,9 +112,26 @@ The policy may trade every tick, including doing nothing.
 The environment still returns a reward every tick.
 Training or scoring may look ahead. The environment itself stays tick-by-tick.
 
+## Unusable ticks
+
+On a tick with `usable` False:
+
+- ignore the policy action
+- do not trade options
+- do not hedge
+- keep positions unchanged
+- carry forward the last usable tick's bids, asks, mids, vols, and Greeks for marks and state
+- if no usable tick has appeared yet, leave market prices empty and keep NLV equal to cash
+
+The clock still advances by one tick.
+`info` must record that the tick was unusable and that the action was skipped.
+After the first usable tick, compute the reward from the carried marks. Before that, reward is 0.
+
+If tick 299 is unusable, settle with the last usable `rtm_last`.
+
 ## Action, v1
 
-Each tick the policy chooses **one** action:
+Each usable tick the policy chooses **one** action:
 
 1. Do nothing, or
 2. Trade **one option**:
@@ -79,18 +142,38 @@ Each tick the policy chooses **one** action:
 Size `0` is the same as doing nothing.
 
 The policy does **not** trade RTM in v1.
-After the option trade, the environment hedges with RTM so portfolio delta stays inside ±7,000.
+After the option trade, the environment hedges with RTM.
 
-If the chosen action would break a position limit, max trade size, cash/settlement rule, or the delta band, **reject the whole action and do nothing**.
+Reject the whole action and do nothing when any of these is true:
+
+- the size is not in the allowed set
+- the option trade would break the option max trade, option gross limit, or option net limit
+- after the option trade, no legal RTM hedge can bring portfolio delta back inside ±7,000
+
+Check the delta band **after** the hedge, not before it.
+A 100-contract option trade can move delta by as much as 10,000. That trade is legal when the hedge can bring delta back inside the band.
+
+There is no cash or settlement reject rule in v1.
+Do nothing is always accepted on a usable tick. The hedge still runs after do nothing, because delta drifts as prices change.
+
+If the action is rejected, treat the tick as do nothing: keep the old option positions, then hedge.
 
 ## Hedge, v1
 
 The environment computes portfolio delta from current positions and the current deltas.
 
-It then trades RTM to bring portfolio delta back toward 0, without leaving the ±7,000 band and without breaking the RTM limit.
-
 Use `delta` from implied vol when `implied_vol_reliable` is True.
 Otherwise use `delta_announced`.
+Use the same rule for gamma, vega, and theta when those Greeks are needed.
+
+Target RTM trade: the whole-share order that brings portfolio delta closest to 0.
+
+The hedge may send several RTM orders in the same tick.
+Each RTM order is at most 10,000 shares, filled at the bid or ask, with the RTM fee.
+Keep sending orders until portfolio delta is as close to 0 as a whole-share trade can make it, or until the next order would break the 50,000 share RTM limit.
+
+After the hedge, portfolio delta must be inside ±7,000.
+If it is not, the option action that caused the hedge is illegal and must be rejected as above.
 
 v1 does not allow the policy to leave the delta band and pay a fine.
 That is a later version.
@@ -101,12 +184,14 @@ The state is the information available at the current tick, plus the account.
 
 Market:
 
-- `tick`, `week`, ticks remaining
-- RTM bid, ask, mid
+- `tick`, `week`, ticks remaining, `usable`
+- RTM bid, ask, mid, `rtm_last`
 - for each option: bid, ask, mid, implied vol, reliability flag, delta, gamma, vega, theta
 - `announced_vol`
 - `next_week_vol_low`, `next_week_vol_high` when visible
 - implied vol minus announced vol, when implied vol is reliable
+
+On an unusable tick, market fields are the carried-forward values from the last usable tick, and `usable` is False.
 
 Account:
 
@@ -116,6 +201,10 @@ Account:
 - portfolio delta
 - portfolio vega
 
+Portfolio delta and portfolio vega use the Greek rule in the hedge section.
+`position_vega` for one option is Greek vega × 100 × contracts.
+Portfolio vega is the sum of `position_vega` over the 10 options.
+
 The state must not include future ticks, future news, or future prices.
 
 ## Reward, v1
@@ -124,17 +213,36 @@ Reward is **not** raw P&L alone.
 
 Each tick, compute and log these parts separately:
 
-1. **Hedged P&L:** change in marked-to-market NLV after the option trade and RTM hedge, using current mids.
-2. **Edge:** volatility edge of the book  
-   `sum over options of position_vega * (announced_vol - implied_vol)`  
-   Use this only when implied vol is reliable. `position_vega` is in contract units: Greek vega × 100 × contracts.
-3. **Risk penalty:** leftover risk, mainly residual delta after the hedge, and how close the book is to the position limits.
+1. **Hedged P&L:** change in NLV after the option trade and RTM hedge, using current mids.
+   Fills are at bid or ask, and fees come out of cash, so this P&L already includes spread and fees.
+2. **Edge:** volatility edge of the book, in dollars.
+
+   ```text
+   edge = sum over options of position_vega * 100 * (announced_vol - implied_vol)
+   ```
+
+   Include an option only when its implied vol is reliable. Otherwise that option adds 0.
+   The factor 100 converts the decimal vol gap into vol points, matching `vega`.
+3. **Risk penalty:** leftover risk after the hedge.
+
+   ```text
+   residual_delta = portfolio delta after the hedge
+   limit_usage = max(
+       abs(RTM_position) / 50000,
+       option_gross / 2500,
+       abs(option_net) / 1000
+   )
+   risk_penalty = b * residual_delta^2 + c * limit_usage
+   ```
+
+   `limit_usage` is 0 on a flat book and 1 when any position limit is fully used.
 4. **Costs:** option fees, RTM fees, and the bid/ask spread paid on fills.
+   Log `costs` every tick. Do not subtract them again in the scalar reward.
 
 The scalar reward used by the environment is:
 
 ```text
-reward = hedged_pnl + a * edge - b * residual_delta^2 - c * limit_usage - costs
+reward = hedged_pnl + a * edge - b * residual_delta^2 - c * limit_usage
 ```
 
 `a`, `b`, and `c` are fixed non-negative weights.
@@ -146,19 +254,41 @@ Until they are tuned, use:
 
 and keep the four parts in `info` so they can be changed without rebuilding the environment.
 
-At tick 299:
+On an unusable tick, `costs` are 0. `hedged_pnl` is the change in NLV from the carried marks.
+On tick 299, `hedged_pnl` is the settlement P&L defined below, not the mid-marked change alone.
 
-- settle each option at exercise value against the last RTM price
-- close RTM at the last RTM price
-- include that terminal P&L in the last reward
+## Settlement
+
+Tick 299 is the last tick. After that tick's action, hedge, and mid-marked NLV:
+
+- let `S` be `rtm_last` on tick 299 if that tick is usable, otherwise the last usable `rtm_last`
+- cash-settle each option at exercise value against `S`:
+  - call: `max(S - strike, 0)`
+  - put: `max(strike - S, 0)`
+- cash from one option contract is exercise value × 100 × signed position
+- close RTM at `S`
+- there is no extra settlement fee and no bid/ask spread on this close-out
+- set all positions to 0
+
+Settlement NLV is the cash left after that close-out.
+The last `hedged_pnl` is:
+
+```text
+hedged_pnl = settlement_NLV - NLV_at_start_of_tick_299
+```
+
+That already includes the move from the mid marks to settlement.
+Do not add the full settlement value on top of the mid-marked NLV.
+
+`done` is True after tick 299 is settled.
 
 ## Limits and fines
 
 v1 enforces limits as hard rules:
 
 - RTM and option position limits
-- max trade size
-- delta band ±7,000
+- max trade size, including 10,000 shares per RTM hedge order
+- delta band ±7,000 after the hedge
 
 The environment does not offer a “break the limit and pay a fine” action in v1.
 
@@ -175,24 +305,30 @@ state, reward, done, info = env.step(action)
 `reset(run_id)`:
 
 - loads that run
-- starts flat: no positions, cash = 0 unless you document another starting cash
-- returns the first state
+- starts flat: no positions, cash = 0, NLV = 0
+- skips ticks until the first usable tick, with no trading on the skipped ticks
+- returns the state of that first usable tick
+- fails if the run has no usable tick
 
 `step(action)`:
 
-- applies the action or rejects it
-- hedges RTM
-- advances one tick
+- if the current tick is unusable, ignore the action and follow the unusable-tick rules
+- otherwise apply the action or reject it
+- hedges RTM on a usable tick
+- on tick 299, settles after the hedge
+- otherwise advances one tick
 - returns `next_state`, `reward`, `done`, `info`
 
 `info` must include:
 
-- whether the action was accepted or rejected
+- whether the action was accepted, rejected, or skipped because the tick was unusable
 - fill prices and sizes
-- hedge trade
+- hedge trades
 - fees
+- spread costs
 - the four reward parts
-- positions, NLV, portfolio delta, portfolio vega
+- `limit_usage`
+- positions, cash, NLV, portfolio delta, portfolio vega
 - 3 / 15 / 30 tick outcome logs when those later ticks exist
 
 Also provide a rule-based baseline policy:
@@ -215,8 +351,8 @@ Do not add these until v1 works:
 
 ## Done when
 
-A held-out run can be replayed from start to settlement.
+A held-out run can be replayed from the first usable tick through settlement.
 The baseline can trade in the environment.
 Final P&L is printed.
-No position limit or delta-band rule is broken.
+No position limit or delta-band rule is broken after a hedge.
 The four reward parts are logged every tick.
