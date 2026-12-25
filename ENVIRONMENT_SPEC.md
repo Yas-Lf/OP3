@@ -65,7 +65,7 @@ Keep these units everywhere in the environment:
 | RTM gross/net limit | 50,000 shares |
 | Option gross limit | 2,500 contracts |
 | Option net limit | 1,000 contracts |
-| Delta band, v1 | hard limit, portfolio delta must stay inside ±7,000 after the hedge |
+| Delta band, v1 | ±7,000 after hedging, with recovery rules and fines below |
 | Fill rule | buy at ask, sell at bid |
 | Price impact | none |
 | Starting cash | 0 |
@@ -110,7 +110,7 @@ The policy may trade every usable tick, including doing nothing.
 > Do not change the 1-tick action clock when the evaluation window changes.
 
 The environment still returns a reward every tick.
-Training or scoring may look ahead. The environment itself stays tick-by-tick.
+Only retrospective evaluation may read future outcomes. Never expose them to the acting policy.
 
 ## Unusable ticks
 
@@ -125,7 +125,7 @@ On a tick with `usable` False:
 
 The clock still advances by one tick.
 `info` must record that the tick was unusable and that the action was skipped.
-After the first usable tick, compute the reward from the carried marks. Before that, reward is 0.
+Use carried marks and Greeks until quotes resume. The transition into a usable tick includes the price change since the last usable mark.
 
 If tick 299 is unusable, settle with the last usable `rtm_last`.
 
@@ -148,7 +148,8 @@ Reject the whole action and do nothing when any of these is true:
 
 - the size is not in the allowed set
 - the option trade would break the option max trade, option gross limit, or option net limit
-- after the option trade, no legal RTM hedge can bring portfolio delta back inside ±7,000
+- the tick is later than the last option trading tick (default 298)
+- the absolute post-hedge delta exceeds 7,000 and is at least as large as it would be after hedging without the option trade
 
 Check the delta band **after** the hedge, not before it.
 A 100-contract option trade can move delta by as much as 10,000. That trade is legal when the hedge can bring delta back inside the band.
@@ -172,11 +173,9 @@ The hedge may send several RTM orders in the same tick.
 Each RTM order is at most 10,000 shares, filled at the bid or ask, with the RTM fee.
 Keep sending orders until portfolio delta is as close to 0 as a whole-share trade can make it, or until the next order would break the 50,000 share RTM limit.
 
-After the hedge, portfolio delta must be inside ±7,000.
-If it is not, the option action that caused the hedge is illegal and must be rejected as above.
-
-v1 does not allow the policy to leave the delta band and pay a fine.
-That is a later version.
+When drift exhausts RTM capacity, allow a trade that strictly reduces absolute
+post-hedge delta even if it cannot restore compliance in one tick. Holding remains
+available. Charge the remaining excess as described under Limits and fines.
 
 ## State
 
@@ -209,12 +208,12 @@ The state must not include future ticks, future news, or future prices.
 
 ## Reward, v1
 
-Reward is **not** raw P&L alone.
+Default reward is the change in NLV from the start of this tick to the start
+of the next tick, or to settled cash on tick 299. Summing undiscounted rewards
+from a flat reset gives final P&L. The 3, 15 and 30 tick windows never enter reward.
 
-Each tick, compute and log these parts separately:
+1. **Hedged P&L** includes option fills, automatic hedges, fees, spread and delta fines exactly once.
 
-1. **Hedged P&L:** change in NLV after the option trade and RTM hedge, using current mids.
-   Fills are at bid or ask, and fees come out of cash, so this P&L already includes spread and fees.
 2. **Edge:** volatility edge of the book, in dollars.
 
    ```text
@@ -239,27 +238,14 @@ Each tick, compute and log these parts separately:
 4. **Costs:** option fees, RTM fees, and the bid/ask spread paid on fills.
    Log `costs` every tick. Do not subtract them again in the scalar reward.
 
-The scalar reward used by the environment is:
-
-```text
-reward = hedged_pnl + a * edge - b * residual_delta^2 - c * limit_usage
-```
-
-`a`, `b`, and `c` are fixed non-negative weights.
-Until they are tuned, use:
-
-- `a = 1`
-- `b = 0.01`
-- `c = 1`
-
-and keep the four parts in `info` so they can be changed without rebuilding the environment.
-
-On an unusable tick, `costs` are 0. `hedged_pnl` is the change in NLV from the carried marks.
-On tick 299, `hedged_pnl` is the settlement P&L defined below, not the mid-marked change alone.
+The default weights are `a = b = c = 0`. Edge is diagnostic only and nonzero
+`a` is unsupported. Existing experimental settings for nonnegative `b` and `c`
+subtract the risk penalty from hedged P&L and change the objective.
+The cash fine is separate from this optional penalty and from transaction costs.
 
 ## Settlement
 
-Tick 299 is the last tick. After that tick's action, hedge, and mid-marked NLV:
+Tick 299 is the last tick. Option orders stop at 298. On tick 299 hedge if usable, charge any delta fine, then settle as follows.
 
 - let `S` be `rtm_last` on tick 299 if that tick is usable, otherwise the last usable `rtm_last`
 - cash-settle each option at exercise value against `S`:
@@ -284,13 +270,19 @@ Do not add the full settlement value on top of the mid-marked NLV.
 
 ## Limits and fines
 
-v1 enforces limits as hard rules:
+Order and position limits are hard constraints. The OP3 case brief specifies a
+per-second fine on excess delta. Each replay tick represents one second.
+After the automatic hedge and before settlement, deduct from cash
 
-- RTM and option position limits
-- max trade size, including 10,000 shares per RTM hedge order
-- delta band ±7,000 after the hedge
+```text
+delta_fine = fine_rate * max(0, abs(portfolio_delta) - delta_band)
+```
 
-The environment does not offer a “break the limit and pay a fine” action in v1.
+Use the case brief default `fine_rate = 0.10` unless the instructor supplies
+another rate. The recordings do not establish the server rate. Use zero to
+reproduce the previous no-fine baseline. On missing ticks use carried delta
+as an estimate. The tick 298 cutoff and final automatic hedge are replay
+conventions. The brief does not establish exact final order timing.
 
 ## Environment API
 
@@ -299,8 +291,15 @@ Provide a Python module with:
 ```python
 env = OP3Env()
 state = env.reset(run_id)
+mask = env.action_masks()
+action = env.actions[0]  # hold, or choose any index where mask is True
 state, reward, done, info = env.step(action)
 ```
+
+The default action table has 121 entries. Index 0 holds, followed by each
+option in `OPTIONS` order, then buy and sell, then each configured size.
+Only hold is available on gaps and after the option cutoff. Request masks
+only during an active episode.
 
 `reset(run_id)`:
 
@@ -329,7 +328,12 @@ state, reward, done, info = env.step(action)
 - the four reward parts
 - `limit_usage`
 - positions, cash, NLV, portfolio delta, portfolio vega
-- 3 / 15 / 30 tick outcome logs when those later ticks exist
+- `outside_delta_band`, `delta_fine` and terminal `settlement`
+
+The account in `info` is after the hedge and fine at current marks, before
+advancing or settling. After completion, `evaluation_log()` reports whole-book
+NLV changes to the start of ticks t+3, t+15 and t+30 (missing when unavailable),
+and `pnl_to_settlement` from each tick start through final settlement.
 
 Also provide a rule-based baseline policy:
 
@@ -344,7 +348,7 @@ Do not add these until v1 works:
 
 - live RIT trading
 - policy-controlled RTM hedge
-- breaking the delta band
+- deliberately opening or worsening a delta violation
 - trading several options in one tick
 - continuous order size
 - a website
@@ -354,5 +358,5 @@ Do not add these until v1 works:
 A held-out run can be replayed from the first usable tick through settlement.
 The baseline can trade in the environment.
 Final P&L is printed.
-No position limit or delta-band rule is broken after a hedge.
+Position limits hold. Any remaining delta excess is logged and charged.
 The four reward parts are logged every tick.

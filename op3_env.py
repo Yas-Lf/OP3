@@ -22,7 +22,7 @@ DATA_DIR = Path(__file__).resolve().parent / "data" / "clean"
 
 V1_SETTINGS = {
     "delta_band": 7000,                           # shares, applied as +/- after the hedge
-    "fine_rate": None,                            # no fine in v1
+    "fine_rate": 0.10,                            # dollars per excess delta share per tick
     "hedge_rule": "to_zero_every_tick",
     "reward_weights": {"a": 0, "b": 0, "c": 0},   # edge, residual delta, limit usage
     "fill_delay_ticks": 0,                        # 0 = fill at the current tick's bid/ask
@@ -64,7 +64,10 @@ def check_settings(settings):
     """Stop on anything this version does not support, instead of ignoring it."""
     if set(settings) != set(V1_SETTINGS):
         raise ValueError(f"settings must have exactly these keys: {sorted(V1_SETTINGS)}")
-    for key in ("fine_rate", "hedge_rule", "fill_delay_ticks", "split_percent"):
+    rate = settings["fine_rate"]
+    if not isinstance(rate, (int, float)) or not 0 <= rate < math.inf:
+        raise ValueError("fine_rate must be finite and non-negative")
+    for key in ("hedge_rule", "fill_delay_ticks", "split_percent"):
         if settings[key] != V1_SETTINGS[key]:
             raise ValueError(f"{key}={settings[key]!r} is not supported yet")
     if not 0 < settings["delta_band"] < math.inf:
@@ -77,7 +80,7 @@ def check_settings(settings):
     w = settings["reward_weights"]
     if set(w) != {"a", "b", "c"} or not all(0 <= x < math.inf for x in w.values()):
         raise ValueError("reward_weights must be non-negative a, b and c")
-    if w["a"] != 0:     # the spec wants the change in edge here, not a * edge as in the v1 formula
+    if w["a"] != 0:
         raise ValueError("reward weight a (edge) is not supported yet")
 
 
@@ -152,6 +155,10 @@ class OP3Env:
     def __init__(self, settings=None, data_dir=DATA_DIR):
         self.settings = copy.deepcopy(V1_SETTINGS if settings is None else settings)
         check_settings(self.settings)
+        self.actions = (None,) + tuple(
+            Trade(option, side, size)
+            for option in OPTIONS for side in ("buy", "sell") for size in self.settings["trade_sizes"]
+        )
         self._runs = load_data(data_dir)
         self._done = True
 
@@ -176,6 +183,16 @@ class OP3Env:
         self._nlv_log = {}
         return self._state()
 
+    def action_masks(self):
+        """Legal choices for step(self.actions[i]), using only the current observation."""
+        if self._done:
+            raise RuntimeError("reset before requesting a mask")
+        mask = np.zeros(len(self.actions), dtype=bool)
+        mask[0] = True
+        if self._run.usable[self._tick] and self._tick <= self.settings["last_option_trade_tick"]:
+            mask[1:] = [not self._reject_reasons(trade) for trade in self.actions[1:]]
+        return mask
+
     def step(self, action=None):
         """Play one tick. Return next_state, reward, done, info."""
         if self._done:
@@ -197,6 +214,10 @@ class OP3Env:
         # the book after the trade and hedge, at this tick's marks
         weights = self.settings["reward_weights"]
         residual_delta, limit_usage = self._delta(), self._limit_usage()
+        # One case second per tick. On gaps use the same carried Greeks as the marks.
+        excess = max(0.0, abs(residual_delta) - self.settings["delta_band"])
+        delta_fine = self.settings["fine_rate"] * excess
+        self._cash -= delta_fine
         edge = self._edge()
         risk_penalty = weights["b"] * residual_delta ** 2 + weights["c"] * limit_usage
         option_fees = fill["fee"] if fill else 0.0
@@ -216,7 +237,8 @@ class OP3Env:
             "spread_costs": spread_costs,
             "limit_usage": limit_usage,
             **self._account(),
-            "outside_delta_band": abs(residual_delta) > self.settings["delta_band"],
+            "outside_delta_band": excess > 0,
+            "delta_fine": delta_fine,
             "settlement": None,
         }
 
@@ -245,6 +267,7 @@ class OP3Env:
         log = pd.DataFrame({"run_id": self.run_id, "tick": nlv.index})
         for n in EVALUATION_WINDOWS:
             log[f"pnl_{n}_ticks"] = nlv.reindex(nlv.index + n).to_numpy() - nlv.to_numpy()
+        log["pnl_to_settlement"] = self._cash - nlv.to_numpy()
         return log
 
     # ---- action

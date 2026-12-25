@@ -7,7 +7,7 @@
 Writes to results/baseline_v1/ (change with --out):
     runs.csv        one row per run: final P&L and checks
     ticks.parquet   one row per run and tick: action, fills, costs, the four reward parts, account
-    evaluation.parquet   P&L over the next 3, 15 and 30 ticks. Looks ahead: never give it to a policy
+    evaluation.parquet   P&L over the next 3, 15 and 30 ticks and to settlement. Looks ahead: never give it to a policy
 """
 import argparse
 import json
@@ -47,6 +47,7 @@ def play(env, run_id, policy=baseline):
         "final_pnl": info["settlement"]["nlv"],
         "reward_sum": sum(r["reward"] for r in rows),
         "costs": sum(r["costs"] for r in rows),
+        "delta_fines": sum(r["delta_fine"] for r in rows),
         "ticks": len(rows),
         "option_trades": len(fills),
         "last_option_trade_tick": max((r["tick"] for r in fills), default=None),
@@ -77,6 +78,7 @@ def log_row(run_id, reward, info):
         "rtm_position": info["rtm_position"], **info["option_positions"],
         "cash": info["cash"], "nlv": info["nlv"],
         "portfolio_delta": info["portfolio_delta"], "portfolio_vega": info["portfolio_vega"],
+        "delta_fine": info["delta_fine"],
         "outside_delta_band": info["outside_delta_band"],
     }
 

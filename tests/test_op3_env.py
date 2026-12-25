@@ -50,7 +50,7 @@ def advance(env, tick):
 # ---- settings, split, data
 
 @pytest.mark.parametrize("change", [
-    {"fine_rate": 0.01}, {"fill_delay_ticks": 1}, {"hedge_rule": "none"}, {"last_option_trade_tick": 299},
+    {"fine_rate": -0.01}, {"fill_delay_ticks": 1}, {"hedge_rule": "none"}, {"last_option_trade_tick": 299},
     {"trade_sizes": [1, 200]}, {"trade_sizes": []}, {"delta_band": 0}, {"unknown": 1},
     {"reward_weights": {"a": 1, "b": 0, "c": 0}}, {"reward_weights": {"a": 0, "b": -1, "c": 0}},
     {"split_percent": {"train": 80, "validation": 10, "test": 10}},
@@ -295,6 +295,7 @@ def test_evaluation_log(env):
     _, rows = play(env, run_id)
     log, rewards = env.evaluation_log(), [r["reward"] for r in rows]
     assert log.tick.tolist() == [r["tick"] for r in rows]
+    np.testing.assert_allclose(log.pnl_to_settlement, np.cumsum(rewards[::-1])[::-1], atol=1e-6)
     for n in (3, 15, 30):
         x = log[f"pnl_{n}_ticks"]
         assert x.isna().sum() == n and x.isna().iloc[-n:].all()
@@ -315,3 +316,47 @@ def test_baseline_picks_the_largest_vega_weighted_gap(env):
     for o in state["options"].values():
         o["implied_vol"] = 0.20
     assert baseline(state) is None
+
+
+@pytest.mark.parametrize("rate", [0, 0.1, 0.25])
+def test_delta_fine_once_per_tick_including_gap_and_settlement(tmp_path, rate):
+    def drift(ticks, options):
+        options.loc[options.tick >= 297, "delta"] = 1.0
+    env = OP3Env({**V1_SETTINGS, "fine_rate": rate}, make_data(tmp_path, unusable=[298], edit=drift))
+    env.reset(RUN)
+    for _ in range(6):
+        env.step(Trade("RTM50C", "buy", 100))
+    advance(env, 297)
+    start = env._nlv()
+    for tick in range(297, 300):
+        _, _, _, info = env.step()
+        assert info["delta_fine"] == pytest.approx(3000 * rate)
+    # 20k more hedge shares at two cents, then 600 ATM calls expire worthless.
+    assert info["settlement"]["nlv"] == pytest.approx(start - 400 - 60000 - 9000 * rate)
+
+
+def test_masks_match_execution_and_clock(tmp_path):
+    def drift(ticks, options):
+        options.loc[options.tick >= 20, "delta"] = 1.0
+    env = OP3Env(data_dir=make_data(tmp_path, unusable=[21], edit=drift))
+    env.reset(RUN)
+    assert len(set(env.actions)) == 121 and env.actions[0] is None
+    assert env.action_masks().all()
+    for _ in range(6):
+        env.step(Trade("RTM50C", "buy", 100))
+    advance(env, 20)
+    mask = env.action_masks()
+    assert mask[env.actions.index(Trade("RTM50C", "sell", 10))]
+    assert not mask[env.actions.index(Trade("RTM50C", "buy", 1))]
+    for action, allowed in zip(env.actions, mask):
+        branch = copy.deepcopy(env)
+        assert allowed == (branch.step(action)[3]["status"] == "accepted")
+    env.step()
+    assert env.action_masks().nonzero()[0].tolist() == [0]
+    advance(env, 298)
+    assert env.action_masks().sum() > 1
+    env.step()
+    assert env.action_masks().nonzero()[0].tolist() == [0]
+    env.step()
+    with pytest.raises(RuntimeError):
+        env.action_masks()
