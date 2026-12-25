@@ -159,6 +159,9 @@ class OP3Env:
             Trade(option, side, size)
             for option in OPTIONS for side in ("buy", "sell") for size in self.settings["trade_sizes"]
         )
+        self._changes = np.zeros((len(self.actions), len(OPTIONS)), dtype=int)
+        for i, trade in enumerate(self.actions[1:], 1):
+            self._changes[i, OPTIONS.index(trade.option)] = trade.size if trade.side == "buy" else -trade.size
         self._runs = load_data(data_dir)
         self._done = True
 
@@ -190,7 +193,7 @@ class OP3Env:
         mask = np.zeros(len(self.actions), dtype=bool)
         mask[0] = True
         if self._run.usable[self._tick] and self._tick <= self.settings["last_option_trade_tick"]:
-            mask[1:] = [not self._reject_reasons(trade) for trade in self.actions[1:]]
+            mask[1:] = ~np.logical_or.reduce(list(self._violations(self._pos + self._changes[1:]).values()))
         return mask
 
     def step(self, action=None):
@@ -285,22 +288,27 @@ class OP3Env:
     def _reject_reasons(self, trade):
         if trade.size not in self.settings["trade_sizes"]:
             return ["size_not_allowed"]
-        reasons = []
-        after = self._pos.copy()
-        after[OPTIONS.index(trade.option)] += trade.size if trade.side == "buy" else -trade.size
-        if trade.size > OPTION_MAX_TRADE:
-            reasons.append("option_max_trade")
-        if np.abs(after).sum() > OPTION_GROSS_LIMIT:
-            reasons.append("option_gross_limit")
-        if abs(after.sum()) > OPTION_NET_LIMIT:
-            reasons.append("option_net_limit")
+        after = self._pos + self._changes[self.actions.index(trade)]
+        violations = self._violations(after)
         if self._tick > self.settings["last_option_trade_tick"]:
-            reasons.append("too_late_for_option_trade")
-        traded, nothing = (abs(self._delta(p, self._rtm + sum(self._hedge_orders(p))))
-                           for p in (after, self._pos))
-        if traded > self.settings["delta_band"] and not traded < nothing:
-            reasons.append("delta_band")
-        return reasons
+            violations["too_late_for_option_trade"] = True
+        return [reason for reason, failed in violations.items() if failed]
+
+    def _violations(self, after):
+        """Same limits for a single order or a batch of candidate positions."""
+        delta = self._greek("delta")
+
+        def residual(positions):
+            # Same nearest whole-share target as _hedge_orders, without building orders.
+            exposure = np.sum(positions * delta, axis=-1) * MULTIPLIER
+            return np.abs(exposure - np.clip(np.rint(exposure), -RTM_LIMIT, RTM_LIMIT))
+
+        traded = residual(after)
+        return {
+            "option_gross_limit": np.abs(after).sum(axis=-1) > OPTION_GROSS_LIMIT,
+            "option_net_limit": np.abs(after.sum(axis=-1)) > OPTION_NET_LIMIT,
+            "delta_band": (traded > self.settings["delta_band"]) & (traded >= residual(self._pos)),
+        }
 
     def _fill_option(self, trade):
         i, size = OPTIONS.index(trade.option), int(trade.size)

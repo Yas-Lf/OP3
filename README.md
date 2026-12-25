@@ -65,3 +65,10 @@ python scripts/op3_clean.py --raw FOLDER
 ```
 
 It reads `.jsonl.gz` and `.sqlite` recordings, never changes them, and only cleans runs that are not in `data/clean` yet.
+
+## Train and compare policies
+
+See [the model registry](models/README.md) for setup, data splits, checkpoints
+and validation results. The replay simulator can still run without PyTorch.
+
+[First four PPO experiments, feature dictionary and findings](models/V1_FINDINGS.md)
