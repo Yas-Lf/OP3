@@ -1,13 +1,16 @@
 """Clean raw OP3 recordings (.jsonl.gz, .sqlite and consolidated.zip) into Parquet + zstd tables and audit every run.
 
-Run:      python scripts/op3_clean_v4.py --raw FOLDER
+Run:      python scripts/op3_clean_v5.py --raw FOLDER
 Options:  --out FOLDER  --days 240  --rebuild
 Needs:    pip install numpy scipy pandas pyarrow
 
 The raw folder is only ever read. Runs already cleaned are skipped, so the same
 command can be repeated whenever new recordings appear.
 
-New in v4: also reads the team file consolidated.zip (or consolidated.sqlite).
+Incomplete runs and recordings with known faults are left out of the tables and
+listed in excluded.csv with the reason.
+
+Since v4: also reads the team file consolidated.zip (or consolidated.sqlite).
 Its runs that were already recorded elsewhere are recognised by their RTM price
 path and skipped.
 """
@@ -27,7 +30,7 @@ import pandas as pd
 from scipy.special import ndtr
 
 OUT = Path(__file__).resolve().parent.parent / "data" / "clean"
-VERSION = "4"
+VERSION = "5"
 TICKS, TICKS_PER_DAY = 300, 15
 MIN_VEGA = 0.005      # below this, implied vol is mostly rounding noise
 PARITY_TOL = 0.02     # dollars beyond the bid/ask before put-call parity is flagged
@@ -38,6 +41,9 @@ LOCAL_TIME = "America/Toronto"                   # clock used in the CSV file na
 TABLES = ("ticks", "options", "news", "runs")
 CHANGING = {"bid", "ask", "last", "bid_size", "ask_size", "volume", "total_volume",
             "position", "vwap", "nlv", "realized", "unrealized", "start_price"}
+
+
+FAULTY = {"/Nick runs/": "recorder saved some prices one tick early"}   # part of the source name
 
 
 def read_sqlite(path):
@@ -436,7 +442,7 @@ def markdown_audit(runs, news, options, ticks, days):
              "| Quality | Runs | Meaning |", "|---|---|---|",
              f"| complete | {q.get('complete', 0)} | every tick from 2 to 299 is usable |",
              f"| minor_gaps | {q.get('minor_gaps', 0)} | 1 to 5 ticks lost |",
-             f"| incomplete | {q.get('incomplete', 0)} | leave out of training |", "",
+             "", "Incomplete and faulty runs are not in the tables. They are listed in excluded.csv.", "",
              f"- Usable ticks: {runs.usable_ticks.sum():,}",
              f"- Repeated samples dropped: {runs.repeated_samples.sum():,}",
              f"- Samples whose tick changed midway: {runs.crossed_samples.sum():,}",
@@ -491,7 +497,11 @@ def main():
     meta = out / "settings.json"
     if not a.rebuild and meta.exists() and json.loads(meta.read_text()) == settings:
         old = {t: pd.read_parquet(out / f"{t}.parquet") for t in TABLES}
+    skipped = out / "excluded.csv"
+    gone = pd.read_csv(skipped, dtype=str, keep_default_na=False) if old and skipped.exists() else pd.DataFrame(
+        columns=["run_id", "source_file", "source_bytes", "reason"])
     done = dict(zip(old["runs"].run_id, zip(old["runs"].source_file, old["runs"].source_bytes))) if old else {}
+    done.update(zip(gone.run_id, zip(gone.source_file, gone.source_bytes.astype(int))))
     todo = {r: f for r, f in files.items() if done.get(r) != (f[0].name, f[0].stat().st_size)}
     temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
     extra = find_consolidated(raw, temp.name)
@@ -522,6 +532,7 @@ def main():
         known = known[known.usable].drop_duplicates(["run_id", "tick"])
         grid = known.pivot(index="run_id", columns="tick", values="rtm_mid")
         grid = grid.reindex(columns=range(TICKS)).to_numpy(float)
+        c_todo = [r for r in c_todo if not any(k in r.file for k in FAULTY)]
         fresh = [r for r in c_todo if not already_recorded(c_obs[r.run_id], grid)]
         print(f"  consolidated: {len(c_todo) - len(fresh)} already recorded, {len(fresh)} new")
         for meta_row in fresh:
@@ -555,6 +566,18 @@ def main():
             sys.exit(f"Stopped: duplicate rows in {name}, nothing was written.")
         final[name] = df
     check_story(final["options"])
+
+    bad = final["runs"][final["runs"].quality == "incomplete"]
+    dropped = [{"run_id": x.run_id, "source_file": x.source_file, "source_bytes": x.source_bytes,
+                "reason": f"incomplete: {x.usable_ticks} usable ticks" + (f"; {x.notes}" if x.notes else "")}
+               for x in bad.itertuples()]
+    dropped += [{"run_id": x.path_sha256[:32], "source_file": f"consolidated:{x.run_id}:{x.source}:{x.file}",
+                 "source_bytes": 0, "reason": why}
+                for x in c_runs.itertuples() for k, why in FAULTY.items() if k in x.file]
+    gone = pd.concat([gone[~gone.run_id.isin(replaced)], pd.DataFrame(dropped, columns=gone.columns)])
+    gone = gone.drop_duplicates("run_id", keep="last").sort_values("run_id")
+    final = {name: df[~df.run_id.isin(gone.run_id)].reset_index(drop=True) for name, df in final.items()}
+    gone.to_csv(skipped, index=False)
     for name, df in final.items():
         tmp = out / f"{name}.tmp"
         df.to_parquet(tmp, compression="zstd", index=False)

@@ -245,8 +245,8 @@ def env():
     return OP3Env()
 
 
-def test_526_usable_runs(env):
-    assert len(env.run_ids) == 526
+def test_498_usable_runs(env):
+    assert len(env.run_ids) == 498
 
 
 def test_no_look_ahead(env):
