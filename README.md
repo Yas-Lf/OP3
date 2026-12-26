@@ -1,6 +1,6 @@
 # OP3
 
-Cleaned recordings of the RIT Options 3 (Trading Volatility) case: 331 runs of 300 ticks, with implied vol and Greeks for every option.
+Cleaned recordings of the RIT Options 3 (Trading Volatility) case: 535 runs of 300 ticks, with implied vol and Greeks for every option.
 
 ## Load the data
 
@@ -17,7 +17,7 @@ o = o[(o.run_quality != "incomplete") & o.usable]
 
 | `run_quality` | Runs | Meaning |
 |---|---|---|
-| complete | 257 | every tick from 2 to 299 is usable |
+| complete | 461 | every tick from 2 to 299 is usable |
 | minor_gaps | 65 | 1 to 5 ticks lost |
 | incomplete | 9 | leave out of training |
 
@@ -27,8 +27,8 @@ Split training and test data by `run_id`, not by row. Rows from one run are clos
 
 | File | One row per |
 |---|---|
-| `options.parquet` | run, tick and option (977,080 rows) |
-| `ticks.parquet` | run and tick, including lost ticks (99,300 rows) |
+| `options.parquet` | run, tick and option (1,587,040 rows) |
+| `ticks.parquet` | run and tick, including lost ticks (160,500 rows) |
 | `news.parquet` | news item |
 | `runs.parquet`, `audit.csv` | run, with its quality |
 | `AUDIT.md` | summary of every problem found |
@@ -55,16 +55,17 @@ Greeks are Black-Scholes with a 0% rate and 240 trading days per year. They are 
 ## Things to know
 
 - News appears one tick after its stamp. The volatility columns use the tick when it was really visible, so they do not look ahead.
+- 204 of the runs come from the team file `consolidated.zip`; their `source_file` in `runs.parquet` starts with `consolidated:`.
 - RIT shows no prices at tick 0, and often none at tick 1.
 - `implied_vol` is blank when the price is missing, or too close to the option's minimum value to give a reliable number.
 
 ## Add new runs
 
 ```
-python scripts/op3_clean.py --raw FOLDER
+python scripts/op3_clean_v4.py --raw FOLDER
 ```
 
-It reads `.jsonl.gz` and `.sqlite` recordings, never changes them, and only cleans runs that are not in `data/clean` yet.
+It reads `.jsonl.gz`, `.sqlite` and `consolidated.zip` recordings, skips runs recorded twice, never changes them, and only cleans runs that are not in `data/clean` yet.
 
 ## Train and compare policies
 

@@ -1,11 +1,15 @@
-"""Clean raw OP3 recordings (.jsonl.gz and .sqlite) into Parquet + zstd tables and audit every run.
+"""Clean raw OP3 recordings (.jsonl.gz, .sqlite and consolidated.zip) into Parquet + zstd tables and audit every run.
 
-Run:      python scripts/op3_clean.py --raw FOLDER
+Run:      python scripts/op3_clean_v4.py --raw FOLDER
 Options:  --out FOLDER  --days 240  --rebuild
 Needs:    pip install numpy scipy pandas pyarrow
 
 The raw folder is only ever read. Runs already cleaned are skipped, so the same
 command can be repeated whenever new recordings appear.
+
+New in v4: also reads the team file consolidated.zip (or consolidated.sqlite).
+Its runs that were already recorded elsewhere are recognised by their RTM price
+path and skipped.
 """
 import argparse
 import gzip
@@ -13,6 +17,8 @@ import json
 import re
 import sqlite3
 import sys
+import tempfile
+import zipfile
 import zlib
 from pathlib import Path
 
@@ -21,12 +27,14 @@ import pandas as pd
 from scipy.special import ndtr
 
 OUT = Path(__file__).resolve().parent.parent / "data" / "clean"
-VERSION = "3"
+VERSION = "4"
 TICKS, TICKS_PER_DAY = 300, 15
 MIN_VEGA = 0.005      # below this, implied vol is mostly rounding noise
 PARITY_TOL = 0.02     # dollars beyond the bid/ask before put-call parity is flagged
 NAME = re.compile(r"OP3_(?:(\d{8}_\d{6}Z)_)?([0-9a-f]{32})")
 OPTION = re.compile(r"RTM(\d+)([CP])$")
+NEWS_TICKS = (1, 35, 74, 111, 149, 186, 224)     # ticks stamped on the news by RIT
+LOCAL_TIME = "America/Toronto"                   # clock used in the CSV file names
 TABLES = ("ticks", "options", "news", "runs")
 CHANGING = {"bid", "ask", "last", "bid_size", "ask_size", "volume", "total_volume",
             "position", "vwap", "nlv", "realized", "unrealized", "start_price"}
@@ -190,6 +198,131 @@ def clean_run(path, run_id, started, static):
            "repeated_samples": n - len(samples), "crossed_samples": crossed_samples,
            "api_errors": api_errors, "news_items": len(news_rows), "notes": "; ".join(notes),
            "start_prices": json.dumps(start_prices, sort_keys=True)}
+    return tick_rows, opt_rows, news_rows, run
+
+
+def find_consolidated(raw, folder):
+    """Return the consolidated database, unzipped into a temporary folder if needed."""
+    for p in sorted(raw.rglob("consolidated.sqlite")):
+        return p
+    for p in sorted(raw.rglob("consolidated.zip")):
+        with zipfile.ZipFile(p) as z:
+            for name in z.namelist():
+                if name.endswith(".sqlite"):
+                    target = Path(folder) / "consolidated.sqlite"
+                    target.write_bytes(z.read(name))
+                    return target
+    return None
+
+
+def load_consolidated(path):
+    """Return (runs, {run_id: observations}). Opened read-only."""
+    db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
+    try:
+        runs = pd.read_sql("SELECT * FROM runs ORDER BY run_id", db)
+        obs = pd.read_sql("SELECT * FROM observations ORDER BY run_id, tick, sample", db)
+    finally:
+        db.close()
+    return runs, dict(tuple(obs.groupby("run_id", sort=False)))
+
+
+def already_recorded(obs, grid):
+    """True if this RTM price path is one of the rows of grid (runs x ticks 0-299)."""
+    first = obs.drop_duplicates("tick").set_index("tick")
+    x = ((first.RTM_bid + first.RTM_ask) / 2).reindex(range(TICKS)).to_numpy(float)
+    both = ~np.isnan(x) & ~np.isnan(grid)
+    n = both.sum(axis=1)
+    equal = (both & (np.abs(grid - x) < 0.001)).sum(axis=1)
+    return bool(((n >= 30) & (equal > n / 2)).any())
+
+
+def clean_consolidated_run(meta, obs):
+    """Same rows as clean_run, from one run of the consolidated database."""
+    run_id = meta.path_sha256[:32]
+    started, received = "", {}
+    m = re.search(r"(\d{8})_(\d{6})\.csv$", meta.file)
+    first = obs.drop_duplicates("tick").set_index("tick")      # first look at each tick
+    if m:
+        start = pd.Timestamp(f"{m[1]} {m[2]}").tz_localize(LOCAL_TIME)
+        started = start.tz_convert("UTC").strftime("%Y%m%d_%H%M%SZ")
+        for t, clock in first.wall_clock.dropna().items():
+            at = pd.Timestamp(f"{m[1]} {clock}").tz_localize(LOCAL_TIME)
+            if at < start - pd.Timedelta(hours=1):             # ran past midnight
+                at += pd.Timedelta(days=1)
+            received[t] = at.tz_convert("UTC").isoformat()
+
+    # RIT shows a news item from the tick after its stamp. Some recorders wrote it on
+    # the stamped tick itself, next to a price quoted before it: never use it that early.
+    news_rows = []
+    for i, r in enumerate(obs[obs.news_body.notna()].itertuples(), 1):
+        stamp = r.tick if r.tick in NEWS_TICKS else r.tick - 1
+        if stamp not in NEWS_TICKS:
+            stamp = r.tick
+        seen = 1 if stamp == 1 else max(stamp + 1, r.tick)
+        kind, low, high = parse_news({"body": r.news_body})
+        news_rows.append({"run_id": run_id, "news_id": i, "stamped_tick": stamp,
+                          "first_seen_tick": seen, "seen_live": True, "kind": kind,
+                          "vol_low": low, "vol_high": high,
+                          "headline": r.news_headline, "body": r.news_body})
+
+    names = sorted({c[:-4] for c in obs.columns if c.endswith("_bid")})
+    options = [(n, OPTION.match(n)) for n in names if n != "RTM"]
+    by_tick = first.to_dict("index")
+    tick_rows, opt_rows = [], []
+    now = low = high = np.nan
+    shown = 0
+    for t in range(TICKS):
+        for item in news_rows:
+            if item["first_seen_tick"] == t:
+                shown += 1
+                if item["kind"] == "current_week":
+                    now, low, high = item["vol_low"], np.nan, np.nan
+                elif item["kind"] == "next_week_range":
+                    low, high = item["vol_low"], item["vol_high"]
+        q = by_tick.get(t)
+        row = {"run_id": run_id, "tick": t, "week": t // 75 + 1, "sampled": q is not None,
+               "tick_crossed": False, "usable": False, "received": received.get(t),
+               "rtm_bid": np.nan, "rtm_ask": np.nan, "rtm_mid": np.nan, "rtm_last": np.nan,
+               "news_count": 0, "vol_announced": np.nan,
+               "vol_next_low": np.nan, "vol_next_high": np.nan}
+        if q is not None:
+            fine = {n: 0 < q[n + "_bid"] <= q[n + "_ask"] for n in names}
+            row.update(usable=all(fine.values()), news_count=shown, vol_announced=now,
+                       vol_next_low=low, vol_next_high=high)
+            if fine["RTM"]:
+                row.update(rtm_bid=q["RTM_bid"], rtm_ask=q["RTM_ask"], rtm_last=q["RTM_last"],
+                           rtm_mid=(q["RTM_bid"] + q["RTM_ask"]) / 2)
+            for n, o in options:
+                good = fine[n]
+                opt_rows.append((run_id, t, n, int(o[1]), o[2],
+                                 q[n + "_bid"] if good else np.nan, q[n + "_ask"] if good else np.nan,
+                                 q[n + "_last"] if good else np.nan,
+                                 row["rtm_bid"], row["rtm_ask"], row["rtm_mid"],
+                                 now, low, high, row["usable"]))
+        tick_rows.append(row)
+
+    missing = [t for t in range(TICKS) if t not in by_tick]
+    lost = [r["tick"] for r in tick_rows if r["tick"] >= 2 and not r["usable"]]
+    expected = {"RTM"} | {f"RTM{k}{c}" for k in range(48, 53) for c in "CP"}
+    notes = []
+    if set(names) != expected:
+        notes.append("unexpected tickers")
+    if any(r["kind"] == "unparsed" for r in news_rows):
+        notes.append("news not understood")
+    if len(news_rows) != len(NEWS_TICKS):
+        notes.append(f"{len(news_rows)} news items instead of {len(NEWS_TICKS)}")
+    quality = "complete" if not lost else "minor_gaps" if len(lost) <= 5 else "incomplete"
+    if notes:
+        quality = "incomplete"
+    run = {"run_id": run_id, "started": started,
+           "source_file": f"consolidated:{meta.run_id}:{meta.source}:{meta.file}",
+           "source_bytes": 0, "quality": quality, "samples": len(obs),
+           "usable_ticks": sum(r["usable"] for r in tick_rows),
+           "missing_ticks": ",".join(map(str, missing)) if len(missing) <= 20
+           else f"{len(missing)} ticks", "missing_count": len(missing),
+           "repeated_samples": len(obs) - len(first), "crossed_samples": 0,
+           "api_errors": 0, "news_items": len(news_rows), "notes": "; ".join(notes),
+           "start_prices": "{}"}
     return tick_rows, opt_rows, news_rows, run
 
 
@@ -360,9 +493,15 @@ def main():
         old = {t: pd.read_parquet(out / f"{t}.parquet") for t in TABLES}
     done = dict(zip(old["runs"].run_id, zip(old["runs"].source_file, old["runs"].source_bytes))) if old else {}
     todo = {r: f for r, f in files.items() if done.get(r) != (f[0].name, f[0].stat().st_size)}
+    temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+    extra = find_consolidated(raw, temp.name)
+    c_runs, c_obs = load_consolidated(extra) if extra else (pd.DataFrame(), {})
+    c_todo = [r for r in c_runs.itertuples() if r.path_sha256[:32] not in done]
     lite = sum(p.suffix == ".sqlite" for p, _ in files.values())
     print(f"{len(files)} recordings found ({len(files) - lite} jsonl, {lite} sqlite), {len(todo)} to clean")
-    if not todo:
+    if extra:
+        print(f"{len(c_runs)} runs in the consolidated file")
+    if not todo and not c_todo:
         print("Nothing new.")
         return
 
@@ -374,6 +513,24 @@ def main():
         ticks += t; opts += o; news += nw; runs.append(r)
         if i % 25 == 0 or i == len(todo):
             print(f"  {i}/{len(todo)}")
+
+    if c_todo:                                   # keep only paths not recorded elsewhere
+        known = [pd.DataFrame(ticks, columns=["run_id", "tick", "usable", "rtm_mid"])]
+        if old:
+            known.append(old["ticks"].rename(columns={"rtm_price": "rtm_mid"})[known[0].columns])
+        known = pd.concat([k for k in known if len(k)])
+        known = known[known.usable].drop_duplicates(["run_id", "tick"])
+        grid = known.pivot(index="run_id", columns="tick", values="rtm_mid")
+        grid = grid.reindex(columns=range(TICKS)).to_numpy(float)
+        fresh = [r for r in c_todo if not already_recorded(c_obs[r.run_id], grid)]
+        print(f"  consolidated: {len(c_todo) - len(fresh)} already recorded, {len(fresh)} new")
+        for meta_row in fresh:
+            t, o, nw, r = clean_consolidated_run(meta_row, c_obs[meta_row.run_id])
+            ticks += t; opts += o; news += nw; runs.append(r)
+        if not runs:
+            print("Nothing new.")
+            return
+    replaced = {r["run_id"] for r in runs}
 
     o = pd.DataFrame(opts, columns=["run_id", "tick", "ticker", "strike", "right",
                                     "bid", "ask", "last", "rtm_bid", "rtm_ask", "rtm_mid",
@@ -391,7 +548,7 @@ def main():
     for name in TABLES:
         df = new[name]
         if old:
-            kept = old[name][~old[name].run_id.isin(todo)]
+            kept = old[name][~old[name].run_id.isin(replaced)]
             df = pd.concat([kept, df], ignore_index=True) if len(kept) else df
         df = df.sort_values(keys[name], ignore_index=True)
         if df.duplicated(keys[name]).any():

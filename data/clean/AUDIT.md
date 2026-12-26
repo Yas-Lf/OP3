@@ -1,21 +1,21 @@
 # OP3 audit
 
-331 runs, cleaning script v3, 240 trading days per year.
+535 runs, cleaning script v4, 240 trading days per year.
 
 | Quality | Runs | Meaning |
 |---|---|---|
-| complete | 257 | every tick from 2 to 299 is usable |
+| complete | 461 | every tick from 2 to 299 is usable |
 | minor_gaps | 65 | 1 to 5 ticks lost |
 | incomplete | 9 | leave out of training |
 
-- Usable ticks: 97,127
-- Repeated samples dropped: 744
+- Usable ticks: 158,123
+- Repeated samples dropped: 17,152
 - Samples whose tick changed midway: 198
 - API errors: 0
-- Ticks between a news stamp and the news being visible: 0 (329 items), 1 (1953 items)
-- Option rows with a reliable implied vol: 817,019 of 977,080
+- Ticks between a news stamp and the news being visible: 0 (533 items), 1 (3177 items)
+- Option rows with a reliable implied vol: 1,334,551 of 1,587,040
 - Option rows breaking put-call parity: 0
-- Late-week implied vol / announced vol (should be near 1): 1.001
+- Late-week implied vol / announced vol (should be near 1): 1.000
 - Same case recorded twice: none
 
 ## Runs to know about
