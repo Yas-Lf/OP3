@@ -72,3 +72,5 @@ See [the model registry](models/README.md) for setup, data splits, checkpoints
 and validation results. The replay simulator can still run without PyTorch.
 
 [First four PPO experiments, feature dictionary and findings](models/V1_FINDINGS.md)
+
+[Phase 1 findings and learning curves](models/PHASE_1.md)

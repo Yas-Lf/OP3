@@ -42,3 +42,5 @@ Run comparison on the machine holding the full collection.
   or different validation IDs. Reserve test evaluation for a frozen candidate.
 
 [First experiment report and feature dictionary](V1_FINDINGS.md) · [Paired validation results](v1-paired-results.csv)
+
+[Phase 1 findings, evidence and reproduction](PHASE_1.md)
