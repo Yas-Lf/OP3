@@ -245,8 +245,13 @@ def env():
     return OP3Env()
 
 
-def test_322_usable_runs(env):
+def test_expanded_dataset_is_opt_in(env):
+    expanded = OP3Env(data_dir=Path(__file__).resolve().parents[1] / "data" / "expanded")
     assert len(env.run_ids) == 322
+    assert set(env.run_ids) < set(expanded.run_ids)
+    assert len(expanded.run_ids) == 498
+    for run in expanded._runs.values():
+        assert np.isfinite(run.ticks["rtm_last"][run.usable][-1])
 
 
 def test_no_look_ahead(env):

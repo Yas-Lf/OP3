@@ -1,0 +1,38 @@
+run_id,source_file,source_bytes,reason
+00f7372a95cda44d88fcda6d7c99df70,consolidated:OP3_0348:github:main/op3_runs/Nick runs/run_024.csv,0,recorder saved some prices one tick early
+1186edac12249fb5203f80644bbb2a5c,consolidated:OP3_0328:github:main/op3_runs/Nick runs/run_004.csv,0,recorder saved some prices one tick early
+2eae3b9749a660d8725db23f9fd073df,consolidated:OP3_0351:github:main/op3_runs/Nick runs/run_027.csv,0,recorder saved some prices one tick early
+31eca386c37af1e69ea4c75f5404cde6,consolidated:OP3_0340:github:main/op3_runs/Nick runs/run_016.csv,0,recorder saved some prices one tick early
+358537d3fd194dad840fcee62e1bfc9b,OP3_20261220_033711Z_358537d3fd194dad840fcee62e1bfc9b_partial.jsonl.gz,15154,incomplete: 41 usable ticks
+36b5cba25b977448871149cb377450fb,consolidated:OP3_0332:github:main/op3_runs/Nick runs/run_008.csv,0,recorder saved some prices one tick early
+3a3a7113f8c8477ba6a29d0afe065262,OP3_20261220_032647Z_3a3a7113f8c8477ba6a29d0afe065262.jsonl.gz.part,33347,incomplete: 95 usable ticks; file cut off
+3cd405559a3147cd96059aef459f6633,OP3_20261219_212908Z_3cd405559a3147cd96059aef459f6633_partial.jsonl.gz,25768,incomplete: 70 usable ticks
+3d2e624a2dc5f63e5be3dca109d4b7e7,consolidated:OP3_0337:github:main/op3_runs/Nick runs/run_013.csv,0,recorder saved some prices one tick early
+3d9674cb19cd0b8e33c0bf632beaa17b,consolidated:OP3_0349:github:main/op3_runs/Nick runs/run_025.csv,0,recorder saved some prices one tick early
+426793a18d3bf838321133470c6bcb2f,consolidated:OP3_0352:github:main/op3_runs/Nick runs/run_028.csv,0,recorder saved some prices one tick early
+4c83e6f5f6214cb3b5fbbd5795b75ce2,OP3_20261220_223421Z_4c83e6f5f6214cb3b5fbbd5795b75ce2_partial.jsonl.gz,42811,incomplete: 132 usable ticks
+4d39682c16a49757513a3369f08410de,consolidated:OP3_0327:github:main/op3_runs/Nick runs/run_003.csv,0,recorder saved some prices one tick early
+512f84e4331a4a43994b8f5d1bc65372,OP3_20261221_073702Z_512f84e4331a4a43994b8f5d1bc65372_partial.jsonl.gz,84725,incomplete: 247 usable ticks
+5141ffb3e2fb9ab1c4b1476dbccfcc44,consolidated:OP3_0335:github:main/op3_runs/Nick runs/run_011.csv,0,recorder saved some prices one tick early
+5c22add1289f00df17b7e23b9af1d4ee,consolidated:OP3_0330:github:main/op3_runs/Nick runs/run_006.csv,0,recorder saved some prices one tick early
+5edce818a9154f95884662dcb9b8df11,OP3_20261220_081140Z_5edce818a9154f95884662dcb9b8df11_partial.jsonl.gz,50348,incomplete: 150 usable ticks
+615470dc5ede9c623c2e02b799feae7d,consolidated:OP3_0341:github:main/op3_runs/Nick runs/run_017.csv,0,recorder saved some prices one tick early
+68c6a0ad123ab90d7c4148f1e64adb86,consolidated:OP3_0339:github:main/op3_runs/Nick runs/run_015.csv,0,recorder saved some prices one tick early
+7eb0785cf2527b752ade015d49ba1d3c,consolidated:OP3_0343:github:main/op3_runs/Nick runs/run_019.csv,0,recorder saved some prices one tick early
+884bbb92dc962ceade4a7f4432ae45d3,consolidated:OP3_0338:github:main/op3_runs/Nick runs/run_014.csv,0,recorder saved some prices one tick early
+8c1f962e55a4645ac649539a8b5081c4,consolidated:OP3_0350:github:main/op3_runs/Nick runs/run_026.csv,0,recorder saved some prices one tick early
+8d2c35925ad2f7226b65f33e219d8f5e,consolidated:OP3_0329:github:main/op3_runs/Nick runs/run_005.csv,0,recorder saved some prices one tick early
+8ff44b3e9b6498c9c8f6666d6250009f,consolidated:OP3_0336:github:main/op3_runs/Nick runs/run_012.csv,0,recorder saved some prices one tick early
+92effd6e9f00e177a3e25457abbcc5aa,consolidated:OP3_0347:github:main/op3_runs/Nick runs/run_023.csv,0,recorder saved some prices one tick early
+a3899b7e1416adda6ce1206708393bbd,consolidated:OP3_0331:github:main/op3_runs/Nick runs/run_007.csv,0,recorder saved some prices one tick early
+a881c56ce007236e86574630fd54177a,consolidated:OP3_0326:github:main/op3_runs/Nick runs/run_002.csv,0,recorder saved some prices one tick early
+af8adee83fd8471f83121ad6177ea197,OP3_20261219_205707Z_af8adee83fd8471f83121ad6177ea197_partial.jsonl.gz,15191,incomplete: 42 usable ticks
+b86feb857740e769600658eeb8f0e192,consolidated:OP3_0345:github:main/op3_runs/Nick runs/run_021.csv,0,recorder saved some prices one tick early
+b9fc43d3541e48c6b5df06207fc0803b,OP3_b9fc43d3541e48c6b5df06207fc0803b.sqlite,2494464,incomplete: 187 usable ticks
+cc4407f0e5bd51e92d7d27cedf2acf3e,consolidated:OP3_0334:github:main/op3_runs/Nick runs/run_010.csv,0,recorder saved some prices one tick early
+cf018bc41e54ff4adbc8a1ff33e8821a,consolidated:OP3_0325:github:main/op3_runs/Nick runs/run_001.csv,0,recorder saved some prices one tick early
+d57efe24ae20832918d430faf37f6390,consolidated:OP3_0342:github:main/op3_runs/Nick runs/run_018.csv,0,recorder saved some prices one tick early
+d7022c4bde96f5f3ed84498beeef436a,consolidated:OP3_0344:github:main/op3_runs/Nick runs/run_020.csv,0,recorder saved some prices one tick early
+e2b858a5a1207eb34ac8b0f2cb30fba5,consolidated:OP3_0346:github:main/op3_runs/Nick runs/run_022.csv,0,recorder saved some prices one tick early
+e70efaaf65d3ab5400b32c2c557b13e3,consolidated:OP3_0333:github:main/op3_runs/Nick runs/run_009.csv,0,recorder saved some prices one tick early
+e950135a250549cc97d49a8b05cf4f8b,OP3_e950135a250549cc97d49a8b05cf4f8b.sqlite,2260992,incomplete: 172 usable ticks
