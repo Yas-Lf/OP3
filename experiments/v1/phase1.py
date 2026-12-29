@@ -4,6 +4,7 @@ from concurrent.futures import ProcessPoolExecutor
 import fcntl
 import hashlib
 import json
+from op3 import source
 import os
 from pathlib import Path
 import pickle
@@ -20,7 +21,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 from op3_env import DATA_DIR, V1_SETTINGS, split_of, OP3Env
 from op3_gym import TradingEnv, DOLLARS, FEATURE_VERSION
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "models/phase_1"
 LAMBDAS = (.90, .93, .95, .97, .99)
 SEEDS = range(42, 47)
@@ -48,9 +49,9 @@ def manifest():
     train = random.Random(2026).sample(splits["train"], len(splits["validation"]))
     files = [DATA_DIR / (s + ".parquet") for s in ("runs", "ticks", "options", "news")]
     fingerprint = hashlib.sha256(b"".join(hashlib.sha256(f.read_bytes()).digest() for f in files))
-    sources = ["phase1.py", "op3_env.py", "op3_gym.py", "requirements-ml.txt", "requirements.txt"]
+    sources = ["phase1.py", "op3_env.py", "op3_gym.py", "op3.py", "requirements-ml.txt", "requirements.txt"]
     return dict(dataset=fingerprint.hexdigest(), splits=splits, train_sample=train,
-                sources={f: hashlib.sha256((ROOT/f).read_bytes()).hexdigest() for f in sources},
+                sources={f: hashlib.sha256(source(f).read_bytes()).hexdigest() for f in sources},
                 environment=V1_SETTINGS, features=FEATURE_VERSION, dollars=DOLLARS,
                 parameters=PARAMS, instances=8, seeds=list(SEEDS), lambdas=list(LAMBDAS),
                 requested=list(BUDGETS), checkpoints=list(TARGETS))
@@ -172,7 +173,7 @@ def main():
         raise RuntimeError("Data, code or settings changed. Preserve this cohort and use a new directory.")
     record(path, m)
     for file in m["sources"]:
-        shutil.copyfile(ROOT/file, OUT/file)
+        shutil.copyfile(source(file), OUT/file)
     print(f"Phase 1 PID {os.getpid()} started", flush=True)
     report(OUT)
     with ProcessPoolExecutor(args.workers) as pool:

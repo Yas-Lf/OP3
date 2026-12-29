@@ -4,3 +4,5 @@ __pycache__/
 .DS_Store
 models/runs/
 models/phase_1/
+models/v2/
+models/hedge_replay/

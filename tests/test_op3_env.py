@@ -2,14 +2,12 @@
 import copy
 import math
 import random
-import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from op3_baseline import baseline, play
 from op3_env import OPTIONS, V1_SETTINGS, OP3Env, Trade, load_data, split_of
 

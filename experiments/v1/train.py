@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+from op3 import source
 import subprocess
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 from op3_env import DATA_DIR, V1_SETTINGS, split_of
 from op3_gym import TradingEnv, FEATURE_VERSION, DOLLARS
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[2]
 RUNS = ROOT / "models/runs"
 
 
@@ -65,8 +66,8 @@ def main():
                   policy_kwargs=dict(net_arch=[args.width]*2))
     files = [DATA_DIR/f"{name}.parquet" for name in ("runs","ticks","options","news")]
     dataset = hashlib.sha256(b"".join(hashlib.sha256(f.read_bytes()).digest() for f in files)).hexdigest()
-    for file in ("op3_env.py","op3_gym.py","train.py","requirements-ml.txt","requirements.txt"):
-        (out/file).write_bytes((ROOT/file).read_bytes())
+    for file in ("op3_env.py","op3_gym.py","train.py","op3.py", "requirements-ml.txt","requirements.txt"):
+        (out/file).write_bytes(source(file).read_bytes())
     commit = subprocess.check_output(["git","rev-parse","HEAD"], cwd=ROOT, text=True).strip()
     write(out/"config.json", dict(algorithm="MaskablePPO", policy="MlpPolicy", parameters=config,
           requested_steps=args.steps, workers=env.num_envs, git_base=commit, dataset=dataset,

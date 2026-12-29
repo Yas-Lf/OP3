@@ -42,4 +42,4 @@ def plot(base):
 
 
 if __name__ == "__main__":
-    plot(Path(__file__).resolve().parent/"models/phase_1")
+    plot(Path(__file__).resolve().parents[2]/"models/phase_1")

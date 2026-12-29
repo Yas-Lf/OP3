@@ -60,7 +60,7 @@ The repository preserves a fixed snapshot under [results/phase_1](../results/pha
 After [installing the ML dependencies](README.md), run the following from the repository root on macOS or Linux.
 
 ```sh
-sh run_phase1.sh --workers 3
+sh scripts/run_phase1.sh --workers 3
 ```
 
 The runner writes to the separate, Git-ignored directory `models/phase_1/`. Follow live progress with `tail -f models/phase_1/runner.log`. Each completed checkpoint includes the policy, recovery state, per-market scores and summary. Rerunning the same command skips completed checkpoints and repeats interrupted segments from the last saved checkpoint. Only load trusted local checkpoints. Archive the local output directory before changing code or data for a new experiment.

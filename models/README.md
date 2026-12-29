@@ -1,13 +1,17 @@
 # OP3 model registry
 
+[Project overview](../README.md) · [Expert replay](../results/benchmark_v3/README.md) · [Extended lambda study](../results/lambda_extended/comparison.csv)
+
+## V1 setup
+
 From the repository root, use Python 3.9 and a virtual environment.
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-ml.txt pytest
 .venv/bin/python -m pytest -q
-.venv/bin/python train.py ppo-005 --steps 65536 --seed 44 --gae .97
-.venv/bin/python compare.py
+.venv/bin/python op3.py train ppo-005 --steps 65536 --seed 44 --gae .97
+.venv/bin/python op3.py compare
 ```
 
 Use a fresh name for each trial. Existing directories are protected against overwrite.
@@ -44,3 +48,9 @@ Run comparison on the machine holding the full collection.
 [First experiment report and feature dictionary](V1_FINDINGS.md) · [Paired validation results](v1-paired-results.csv)
 
 [Phase 1 findings, evidence and reproduction](PHASE_1.md)
+
+[Phase 2 behavioral sample and worked episode](PHASE_2.md)
+
+[V2 execution rules, valuation features and controlled trials](V2.md)
+
+[Hedge replay · zero, minimum intervention and buffered targets](../results/hedging/README.md)

@@ -96,7 +96,7 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument("--split", choices=["train", "validation", "test"])
     a.add_argument("--run")
-    a.add_argument("--out", default=str(Path(__file__).resolve().parent / "results" / "baseline_v1"))
+    a.add_argument("--out", default=str(Path(__file__).resolve().parents[1] / "results" / "baseline_v1"))
     a = a.parse_args()
 
     global _env

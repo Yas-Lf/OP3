@@ -22,7 +22,7 @@ All dollar figures refer to one simulated episode, rounded to the nearest dollar
 | PPO-003 | 43 | .97 | $47,477 | **$64,966** | −$33,780 | 42 | **43** |
 | PPO-004 | 43 | .95 | **$52,576** | $46,460 | **$7,526** | **50** | 42 |
 
-The [baseline](../op3_baseline.py) selects the largest reliable absolute volatility gap weighted by vega. It buys 10 contracts when implied volatility is below announced volatility and sells 10 when above. PPO can also change size, so this comparison cannot isolate the contribution of trade selection. The $15,802 baseline reported for all 322 markets uses a different sample. The earlier $25,160 figure also predates delta fines.
+The [baseline](../environment/op3_baseline.py) selects the largest reliable absolute volatility gap weighted by vega. It buys 10 contracts when implied volatility is below announced volatility and sells 10 when above. PPO can also change size, so this comparison cannot isolate the contribution of trade selection. The $15,802 baseline reported for all 322 markets uses a different sample. The earlier $25,160 figure also predates delta fines.
 
 ### What changed between models?
 
@@ -121,13 +121,13 @@ All four Greeks use announced volatility when implied volatility is unreliable. 
 
 ### Reproduction and evidence
 
-See [setup and registry](README.md), [simulator rules](../ENVIRONMENT_SPEC.md), [feature code](../op3_gym.py) and [training code](../train.py). The [paired CSV](v1-paired-results.csv) preserves each market's final P&L, fines and option fills for all five strategies. Each row represents one validation run. The [live leaderboard](validation.csv) can change with new trials.
+See [setup and registry](README.md), [simulator rules](../environment/ENVIRONMENT_SPEC.md), [feature code](../environment/op3_gym.py) and [training code](../experiments/v1/train.py). The [paired CSV](v1-paired-results.csv) preserves each market's final P&L, fines and option fills for all five strategies. Each row represents one validation run. The [live leaderboard](validation.csv) can change with new trials.
 
 To repeat PPO-004 after setup, run the following with a fresh name. Use the seed and lambda table above for the other trials. The explicit step count matters because the CLI default is longer.
 
 ```sh
-.venv/bin/python train.py replicate-004 --steps 65536 --seed 43 --gae .95 --width 128
-.venv/bin/python compare.py
+.venv/bin/python op3.py train replicate-004 --steps 65536 --seed 43 --gae .95 --width 128
+.venv/bin/python op3.py compare
 ```
 
 Recorded Git base `a4bb9de4fbbaf112fde33e9ff6dfc53383fec518` predates local training changes. Use the source snapshots in each local run directory for exact provenance. Checkpoints and run directories are Git-ignored. The recorded combined dataset SHA-256 is `7982a5820749454b776e7fe8b630d0bdf39b53e345f1fc1a970f313e4c0383a5`.
