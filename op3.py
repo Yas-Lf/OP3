@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-GROUPS = ("environment", "experiments/v1", "experiments/v2", "experiments/expert")
+GROUPS = ("environment", "experiments/v1", "experiments/v2", "experiments/expert", "experiments/forecasting")
 
 
 def source(name):
@@ -30,7 +30,9 @@ def main():
         "experiments/v2": ["train_v2", "preliminary", "hedge_replay", "hold_experiment",
                            "hold_report", "hold_sampling", "long_e5", "long_e5_report",
                            "resume_e5", "lower_lambda", "lower_lambda_report"],
-        "experiments/expert": ["benchmark_v3"],
+        "experiments/forecasting": ["profit_periods", "forecast_features", "forecast_train", "forecast_replay",
+                                    "forecast_finance", "forecast_audit", "forecast_report"],
+        "experiments/expert": ["benchmark_v3", "forecast_oracle"],
     }
     if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
         print("Usage: python op3.py COMMAND [arguments]")

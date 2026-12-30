@@ -6,3 +6,5 @@ models/runs/
 models/phase_1/
 models/v2/
 models/hedge_replay/
+
+models/forecasting/

@@ -1,0 +1,57 @@
+{
+  "features": [
+    "iv",
+    "av",
+    "gap",
+    "abs_gap",
+    "previous_av",
+    "change_av",
+    "initial_gap",
+    "week",
+    "elapsed",
+    "to_news",
+    "remaining",
+    "prior_mid",
+    "prior_width",
+    "surprise",
+    "spot",
+    "spread",
+    "dispersion",
+    "reliable",
+    "announcement",
+    "curve",
+    "iv_change1",
+    "spot_change1",
+    "iv_change3",
+    "spot_change3",
+    "iv_change5",
+    "spot_change5",
+    "gap_change",
+    "speed",
+    "acceleration",
+    "iv_std",
+    "realized",
+    "expected",
+    "matured_error"
+  ],
+  "choices": {
+    "5": {
+      "unified": "mlp",
+      "specialized": "special_trees",
+      "leader": "mlp",
+      "beats_curve": true
+    },
+    "1": {
+      "unified": "mlp",
+      "specialized": "special_trees",
+      "leader": "mlp",
+      "beats_curve": true
+    },
+    "3": {
+      "unified": "mlp",
+      "specialized": "special_trees",
+      "leader": "mlp",
+      "beats_curve": true
+    }
+  }
+}

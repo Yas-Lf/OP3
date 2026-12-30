@@ -1,0 +1,67 @@
+{
+  "train": 336,
+  "validation": 84,
+  "reserved": 78,
+  "inner": 67,
+  "features": 33,
+  "python": "3.9.6",
+  "packages": {
+    "scikit-learn": "1.6.1",
+    "pandas": "2.3.3",
+    "numpy": "2.0.2",
+    "scipy": "1.13.1",
+    "pyarrow": "21.0.0",
+    "joblib": "1.5.3",
+    "threadpoolctl": "3.7.0"
+  },
+  "visible_news_rows": 124487,
+  "markets_truncated": 84,
+  "families_checked": [
+    "ridge",
+    "trees",
+    "mlp",
+    "special_ridge",
+    "special_trees"
+  ],
+  "horizons": {
+    "1": {
+      "labels": 98190,
+      "validation_inputs": 24591,
+      "prefix_inputs": 13277,
+      "missing_future_kept": 59
+    },
+    "3": {
+      "labels": 95510,
+      "validation_inputs": 23957,
+      "prefix_inputs": 12958,
+      "missing_future_kept": 96
+    },
+    "5": {
+      "labels": 92827,
+      "validation_inputs": 23301,
+      "prefix_inputs": 12635,
+      "missing_future_kept": 110
+    }
+  },
+  "replays": 2604,
+  "largest_engine_difference": 0.08640165,
+  "zero_correction_max_difference": 4.889443516731262e-09,
+  "sha256": {
+    "runs.parquet": "757caecac5c1f3ae4be9bc8d4d7d7c42b3a4156c51aa0211d3fe0383c7ec1035",
+    "ticks.parquet": "e7115dea8601fd0aba0640c87ead915ca53f03be58709a38e71bb2b38cd15f52",
+    "news.parquet": "68b772d61178ce06ce95ba2101fbef1e2a1853022db0913136be837c975d9ec7",
+    "options.parquet": "c597f57062b49e7565a9b097adfbe8b4e7497424299dc719772af7238d287739",
+    "runs.npz": "3507cc66ae7056f3dc5ea230ec00d3dae879a049b3678bbda5f7320491942c2b",
+    "engine.py": "76cce1740efb4fcfc3d15d61e62e7cbeb12f108f774ff75162707ff9a36c708f",
+    "op3_bot_v3.py": "eccb5d898f14ff750dbc017f17f6673a20dcdf3b6265779f3fa5c0b70fab73c2",
+    "forecast_audit.py": "6050dda55bf2aa8bb3ce623ac8f4c48cf47f40098a285f6a1fa94a97a98285c8",
+    "forecast_features.py": "0a5d55b47bd2107286f9f4349ba9e83028b42aa869ed9bfcb96ef50dc6ab27f5",
+    "forecast_finance.py": "3d50173ed2ea5622943eb0e2dd55b3e25a710d2d950accf0592e32071f694b0b",
+    "forecast_replay.py": "7150b2756745dd7f9fedd5266a5dd9bb8ecbb110941dca90ed9d0cd1ab2e71a3",
+    "forecast_report.py": "ac7ccf8e4ad0da415903cf33fff70639854637c29a9af61faad8e163da58f3a3",
+    "forecast_train.py": "d4ded35f05b099b4f4a2cbb63fb6b64b4a85bd14b3a5ea2eff259aa0c7631803",
+    "profit_periods.py": "78a271bab67fdb60fd0db0179320b8a9ef5f4dc51986ff0014d8e57b6f4fb405",
+    "benchmark_v3.py": "6b8d14461739aae061d0e2e1a8486107c5acca6f901df4d640cd4beaa7cb7e78",
+    "op3_env.py": "e0484e5838c7a83b44e09187dd1f061c3169dea01a320c8c3265ee6942d427a5"
+  }
+}

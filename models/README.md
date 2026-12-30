@@ -2,6 +2,10 @@
 
 [Project overview](../README.md) · [Expert replay](../results/benchmark_v3/README.md) · [Extended lambda study](../results/lambda_extended/comparison.csv)
 
+## Phase 3 forecasting
+
+[Model settings and feature dictionary](FORECASTING.md) · [Financial results](../results/forecasting/report.md)
+
 ## V1 setup
 
 From the repository root, use Python 3.9 and a virtual environment.

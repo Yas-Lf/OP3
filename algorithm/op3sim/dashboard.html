@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OP3 replay</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+  --border: rgba(11,11,11,.10); --blue: #257de0; --blue-track: #cce3fd; --orange: #f47230;
+  --critical: #dc3c3d; --warning: #fbb315; --good: #0aac23; --band: rgba(37,125,224,.09); --on-blue: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
+    --border: rgba(255,255,255,.10); --blue: #338ced; --blue-track: #0e3d7e; --orange: #e76624;
+    --band: rgba(51,140,237,.13);
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 12px 20px; background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 2; }
+h1 { font-size: 15px; margin: 0; }
+h2 { font-size: 13px; font-weight: 600; margin: 0; }
+.muted { color: var(--ink2); }
+.num { font-variant-numeric: tabular-nums; }
+.spacer { flex: 1; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+button:hover { border-color: var(--ink2); }
+button:focus-visible, svg:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: #1b64be; border-color: #1b64be; color: #fff; min-width: 76px; }
+.speeds { display: flex; }
+.speeds button { border-radius: 0; margin-left: -1px; padding: 5px 10px; }
+.speeds button:first-child { border-radius: 6px 0 0 6px; margin: 0; }
+.speeds button:last-child { border-radius: 0 6px 6px 0; }
+.speeds button[aria-pressed=true] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ink2); margin-right: 6px; }
+.dot.on { background: var(--good); } .dot.bad { background: var(--critical); }
+#message { display: none; margin: 14px 20px 0; padding: 10px 14px; border-left: 3px solid var(--critical); background: var(--surface); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 430px; gap: 14px; padding: 14px 20px 24px; align-items: start; }
+.col { display: grid; gap: 14px; min-width: 0; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; min-width: 0; }
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 20px; align-items: flex-end; margin-bottom: 6px; }
+.hero { font-size: 48px; line-height: 1.1; font-weight: 600; }
+.big { font-size: 28px; line-height: 1.15; font-weight: 600; }
+.side { text-align: right; }
+svg { display: block; width: 100%; touch-action: pan-y; }
+svg text { fill: var(--ink2); font-size: 11px; font-variant-numeric: tabular-nums; }
+svg text.strong { fill: var(--ink); font-weight: 600; }
+.meter { margin-top: 10px; }
+.meter .label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+.track { position: relative; height: 8px; border-radius: 4px; background: var(--grid); }
+.track i { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: var(--blue); }
+.track.split::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--ink2); }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { font-weight: 500; font-size: 12px; color: var(--ink2); text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--grid); }
+td { text-align: right; padding: 5px 6px; border-bottom: 1px solid var(--grid); }
+tr:last-child td { border-bottom: 0; }
+#log td:nth-child(2) { white-space: nowrap; }
+th.l, td.l { text-align: left; } th.c, td.c { text-align: center; }
+td.strike { font-weight: 600; background: var(--page); }
+td.held { font-weight: 600; } td.zero { color: var(--ink2); }
+.key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+.scroll { max-height: 232px; overflow: auto; margin-top: 8px; }
+.scroll th { position: sticky; top: 0; background: var(--surface); }
+.bottom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.stats { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 6px; font-size: 13px; }
+#tip { position: fixed; pointer-events: none; display: none; z-index: 5; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 7px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.14); }
+#tip b { font-size: 13px; font-variant-numeric: tabular-nums; }
+a { color: inherit; }
+@media (max-width: 1080px) { main { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .bottom { grid-template-columns: minmax(0, 1fr); } main { padding: 12px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>OP3 replay</h1>
+  <div><span id="run"></span> <span class="muted" id="runid"></span></div>
+  <div><span class="dot" id="dot"></span><span id="status">Connecting</span></div>
+  <div class="num" id="clock"></div>
+  <div class="spacer"></div>
+  <div class="controls">
+    <button class="primary" id="play">Start</button>
+    <button id="step" title="Advance one tick">Step</button>
+    <button id="restart">Restart run</button>
+    <button id="next">Next run</button>
+    <div class="speeds" id="speeds" role="group" aria-label="Speed"></div>
+  </div>
+</header>
+<div id="message" role="alert"></div>
+<main>
+  <div class="col">
+    <section class="card">
+      <div class="head">
+        <div><h2>P&amp;L</h2><div class="hero" id="pnl">$0</div></div>
+        <div class="side muted"><div class="num" id="costs"></div><a href="/sim/history.csv" download>Download this run (CSV)</a></div>
+      </div>
+      <svg id="pnlChart" height="250" tabindex="0" role="img" aria-label="P&amp;L by tick"></svg>
+    </section>
+    <section class="card">
+      <div class="head">
+        <div><h2>Portfolio delta</h2><div class="big" id="delta">0</div></div>
+        <div class="side"><div id="bandState"></div><div class="muted num" id="bandInfo"></div></div>
+      </div>
+      <svg id="deltaChart" height="250" tabindex="0" role="img" aria-label="Portfolio delta by tick with the allowed band"></svg>
+    </section>
+    <div class="bottom">
+      <section class="card"><h2>Orders</h2><div class="scroll"><table>
+        <thead><tr><th class="l">Tick</th><th class="l">Order</th><th>Price</th><th class="l">Result</th></tr></thead><tbody id="log"></tbody></table></div></section>
+      <section class="card"><h2>Finished runs</h2><div class="stats num" id="stats"></div><div class="scroll"><table>
+        <thead><tr><th class="l">Run</th><th class="l">Id</th><th>P&amp;L</th><th>Ticks outside band</th></tr></thead><tbody id="results"></tbody></table></div></section>
+    </div>
+  </div>
+  <div class="col">
+    <section class="card">
+      <h2>RTM shares held</h2>
+      <div class="big" id="rtm">0</div>
+      <div class="muted num" id="rtmInfo"></div>
+      <div class="meter"><div class="track split"><i id="rtmBar"></i></div>
+        <div class="label muted num" style="margin-top:4px"><span>-50,000</span><span>+50,000</span></div></div>
+    </section>
+    <section class="card">
+      <h2>Option contracts held</h2>
+      <div class="big" id="contracts">0</div>
+      <div class="muted" style="font-size:12px"><span class="key" style="background:var(--blue)"></span>Long &nbsp; <span class="key" style="background:var(--orange)"></span>Short</div>
+      <table style="margin-top:8px">
+        <thead><tr><th>Mid</th><th>Calls held</th><th class="c">Strike</th><th>Puts held</th><th>Mid</th></tr></thead>
+        <tbody id="chain"></tbody></table>
+      <div class="meter"><div class="label"><span>Gross</span><span class="num" id="grossText"></span></div><div class="track"><i id="grossBar" style="left:0"></i></div></div>
+      <div class="meter"><div class="label"><span>Net</span><span class="num" id="netText"></span></div><div class="track split"><i id="netBar"></i></div></div>
+    </section>
+    <section class="card">
+      <h2>Market</h2>
+      <table style="margin-top:4px"><tbody>
+        <tr><td class="l muted">RTM bid / ask</td><td id="quote"></td></tr>
+        <tr><td class="l muted">Announced volatility, this week</td><td id="vol"></td></tr>
+        <tr><td class="l muted">Forecast, next week</td><td id="nextVol"></td></tr>
+      </tbody></table>
+    </section>
+  </div>
+</main>
+<div id="tip"></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
+const whole = x => Math.round(x).toLocaleString("en-US");
+const signed = x => (Math.round(x) > 0 ? "+" : "") + whole(x);
+const money = x => (Math.round(x) < 0 ? "-$" : "$") + Math.abs(Math.round(x)).toLocaleString("en-US");
+const percent = x => (x * 100).toFixed(0) + "%";
+let S = null, hover = null, busy = false;
+
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  parent.appendChild(e);
+  return e;
+}
+function row(body, cells) {
+  const tr = document.createElement("tr");
+  for (const [text, cls, key] of cells) {
+    const td = document.createElement("td");
+    td.className = cls || "";
+    if (key) { const k = document.createElement("span"); k.className = "key"; k.style.background = key; td.appendChild(k); }
+    td.appendChild(document.createTextNode(text));
+    tr.appendChild(td);
+  }
+  body.appendChild(tr);
+}
+function niceStep(span, count) {
+  const raw = span / count, p = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 2.5, 5, 10].find(m => m * p >= raw) * p;
+}
+
+/* One line over ticks 0 to 300. Both charts share the x scale and the crosshair. */
+function chart(svg, values, lo, hi, format, band) {
+  svg.textContent = "";
+  const W = svg.clientWidth || 800, H = 250, L = 62, R = 84, T = 12, B = 24;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const x = t => L + t / 300 * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  if (band) el("rect", {x: L, width: W - L - R, y: y(band), height: y(-band) - y(band), fill: "var(--band)"}, svg);
+  const step = niceStep(hi - lo, 6);
+  const compact = Math.max(Math.abs(lo), Math.abs(hi)) >= 10000;
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) {
+    const zero = Math.abs(v) < step / 1e6;
+    el("line", {x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: zero ? "var(--axis)" : "var(--grid)"}, svg);
+    const shown = zero ? "0" : compact ? `${+(v / 1000).toFixed(2)}K` : whole(v);
+    el("text", {x: L - 8, y: y(v) + 4, "text-anchor": "end"}, svg, band || zero ? shown : shown.replace(/^(-?)/, "$1$$"));
+  }
+  for (let w = 0; w < 4; w++) {
+    if (w) el("line", {x1: x(w * 75), x2: x(w * 75), y1: T, y2: H - B, stroke: "var(--grid)"}, svg);
+    el("text", {x: x(w * 75 + 37.5), y: H - 6, "text-anchor": "middle"}, svg, W > 520 ? `Week ${w + 1}` : `W${w + 1}`);
+    el("text", {x: x(w * 75), y: H - 6, "text-anchor": "middle"}, svg, String(w * 75));
+  }
+  el("text", {x: x(300), y: H - 6, "text-anchor": "middle"}, svg, "300");
+  if (band) for (const b of [band, -band]) {
+    el("line", {x1: L, x2: W - R, y1: y(b), y2: y(b), stroke: "var(--ink2)", "stroke-width": 1.5, "stroke-dasharray": "6 4"}, svg);
+    el("text", {x: W - R + 8, y: y(b) + 4}, svg, `Limit ${signed(b)}`);
+  }
+  const line = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const base = band ? null : y(Math.min(Math.max(0, lo), hi));
+  if (!band && values.length > 1)
+    el("polygon", {points: `${x(0)},${base} ${line} ${x(values.length - 1)},${base}`, fill: "var(--blue)", opacity: .1}, svg);
+  el("polyline", {points: line, fill: "none", stroke: "var(--blue)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}, svg);
+  const last = values.length - 1, out = band && Math.abs(values[last]) > band;
+  if (band) {
+    /* the same line again in the alert colour, visible only outside the band */
+    const id = svg.id + "Out", clip = el("clipPath", {id}, el("defs", {}, svg));
+    el("rect", {x: L, width: W - L - R, y: 0, height: Math.max(0, y(band))}, clip);
+    el("rect", {x: L, width: W - L - R, y: y(-band), height: H}, clip);
+    el("polygon", {points: `${x(0)},${y(0)} ${line} ${x(last)},${y(0)}`, fill: "var(--critical)", opacity: .16, "clip-path": `url(#${id})`}, svg);
+    el("polyline", {points: line, fill: "none", stroke: "var(--critical)", "stroke-width": 2.5, "stroke-linejoin": "round", "clip-path": `url(#${id})`}, svg);
+  }
+  el("circle", {cx: x(last), cy: y(values[last]), r: 4.5, fill: out ? "var(--critical)" : "var(--blue)", stroke: "var(--surface)", "stroke-width": 2}, svg);
+  const labelY = y(values[last]) + 4;
+  const clash = band && last > 260 && [band, -band].some(b => Math.abs(y(b) + 4 - labelY) < 13);
+  if (!clash) el("text", {x: Math.min(x(last) + 9, W - R + 8), y: labelY, class: "strong"}, svg, format(values[last]));
+  if (hover !== null && hover <= last) {
+    el("line", {x1: x(hover), x2: x(hover), y1: T, y2: H - B, stroke: "var(--ink2)"}, svg);
+    el("circle", {cx: x(hover), cy: y(values[hover]), r: 4.5, fill: "var(--blue)", stroke: "var(--surface)", "stroke-width": 2}, svg);
+  }
+  svg._tickAt = px => Math.max(0, Math.min(last, Math.round((px - L) / (W - L - R) * 300)));
+  svg._xOf = x;
+}
+function drawCharts() {
+  if (!S) return;
+  const pnl = S.history.map(h => h[0]), delta = S.history.map(h => h[1]);
+  let lo = Math.min(0, ...pnl), hi = Math.max(0, ...pnl);
+  const pad = Math.max((hi - lo) * .12, 50);
+  chart($("pnlChart"), pnl, lo < 0 ? lo - pad : -pad, hi + pad, money, 0);
+  const reach = Math.max(S.band * 1.45, ...delta.map(d => Math.abs(d) * 1.12));
+  chart($("deltaChart"), delta, -reach, reach, signed, S.band);
+}
+function bar(id, value, limit, split) {
+  const share = Math.min(1, Math.abs(value) / limit) * (split ? 50 : 100), b = $(id);
+  b.style.width = share + "%";
+  b.style.left = split ? (value < 0 ? 50 - share : 50) + "%" : 0;
+  b.style.background = split && value < 0 ? "var(--orange)" : "var(--blue)";
+}
+const RESULT = {TRANSACTED: "Filled", OPEN: "Waiting", CANCELLED: "Cancelled", REJECTED: "Rejected"};
+
+function render() {
+  const s = S;
+  $("run").textContent = `Run ${s.number} of ${s.total}`;
+  $("runid").textContent = s.run_id.slice(0, 8);
+  $("runid").title = `${s.run_id}, random order with seed ${s.seed}`;
+  const names = {READY: "Ready", ACTIVE: "Running", PAUSED: "Paused", STOPPED: "Run finished, next one is coming", FINISHED: "All runs finished"};
+  $("status").textContent = s.status === "ACTIVE" && s.speed === 0 ? "Waiting for a step" : s.status === "STOPPED" && s.speed === 0 ? "Run finished" : names[s.status];
+  $("dot").className = "dot" + (s.status === "ACTIVE" ? " on" : "");
+  $("clock").textContent = `Week ${Math.floor(s.tick / 75) + 1}, tick ${s.tick} of 299` + (s.tick > 1 && !s.price_recorded ? " (price not recorded)" : "");
+  $("play").textContent = s.status === "ACTIVE" ? "Pause" : s.status === "PAUSED" ? "Resume" : "Start";
+  for (const id of ["play", "step", "restart", "next"]) $(id).disabled = s.status === "FINISHED";
+  for (const b of $("speeds").children) b.setAttribute("aria-pressed", String(b.dataset.v) === String(s.speed));
+  $("message").style.display = s.error ? "block" : "none";
+  $("message").textContent = s.error ? `Your algorithm stopped with an error. ${s.error}. The full trace is in the terminal.` : "";
+
+  $("pnl").textContent = money(s.nlv);
+  $("costs").textContent = `Fees ${money(s.fees)}` + (s.fine_rate ? `, delta fines ${money(s.fines)}` : "");
+  const over = Math.abs(s.delta) - s.band;
+  $("delta").textContent = signed(s.delta);
+  $("bandState").textContent = "";
+  const dot = document.createElement("span");
+  dot.className = "dot " + (over > 0 ? "bad" : "on");
+  $("bandState").append(dot, over > 0 ? `Outside the band by ${whole(over)}` : `Inside the band, ${whole(-over)} to spare`);
+  $("bandInfo").textContent = `${s.breach_ticks} tick${s.breach_ticks === 1 ? "" : "s"} outside so far` + (s.fine_rate ? `, fine ${+(s.fine_rate * 100).toFixed(4)}% per tick` : ", no fine set");
+
+  const [rtm, ...options] = s.holdings;
+  $("rtm").textContent = signed(rtm.position);
+  $("rtmInfo").textContent = rtm.position ? `${rtm.position > 0 ? "Long" : "Short"} from ${rtm.vwap.toFixed(2)}, unrealized ${money(rtm.unrealized)}` : "No position";
+  bar("rtmBar", rtm.position, s.limits.rtm, true);
+  $("contracts").textContent = whole(s.gross);
+  $("chain").textContent = "";
+  const held = o => o.position ? [signed(o.position), "held", o.position > 0 ? "var(--blue)" : "var(--orange)"] : ["0", "zero"];
+  for (let i = 0; i < options.length; i += 2) {
+    const [c, p] = [options[i], options[i + 1]];
+    row($("chain"), [[c.mid.toFixed(2), "muted"], held(c), [c.ticker.slice(3, 5), "strike c"], held(p), [p.mid.toFixed(2), "muted"]]);
+  }
+  $("grossText").textContent = `${whole(s.gross)} of ${whole(s.limits.gross)}`;
+  $("netText").textContent = `${signed(s.net)}, limit ±${whole(s.limits.net)}`;
+  bar("grossBar", s.gross, s.limits.gross, false);
+  bar("netBar", s.net, s.limits.net, true);
+  $("quote").textContent = rtm.ask ? `${rtm.bid.toFixed(2)} / ${rtm.ask.toFixed(2)}` : "No price yet";
+  $("vol").textContent = s.announced_vol === null ? "Not announced" : percent(s.announced_vol);
+  $("nextVol").textContent = s.next_week_vol ? s.next_week_vol.map(percent).join(" to ") : "None";
+
+  $("log").textContent = "";
+  if (!s.log.length) row($("log"), [["", "l"], ["No orders yet", "l muted"], ["", ""], ["", "l"]]);
+  for (const o of s.log)
+    row($("log"), [[String(o.tick), "l"], [`${o.action === "BUY" ? "Buy" : "Sell"} ${o.quantity.toLocaleString("en-US")} ${o.ticker}`, "l"],
+      [o.price === null ? "" : o.price.toFixed(2)], [RESULT[o.status] + (o.reason ? `: ${o.reason}` : ""), "l" + (o.status === "TRANSACTED" ? "" : " muted")]]);
+  const m = s.summary;
+  $("stats").textContent = m.runs ? `Mean ${money(m.mean)}, std ${money(m.std)}, worst ${money(m.worst)}, ${percent(m.profitable)} profitable over ${m.runs} run${m.runs === 1 ? "" : "s"}` : "None yet";
+  $("results").textContent = "";
+  for (const r of s.results) row($("results"), [[String(r.number), "l"], [r.run_id.slice(0, 8), "l muted"], [money(r.pnl)], [String(r.ticks_outside_band)]]);
+  drawCharts();
+}
+
+async function refresh() {
+  if (busy) return;
+  busy = true;
+  try { S = await (await fetch("/sim/state")).json(); render(); }
+  catch (e) { if (!(e instanceof TypeError)) console.error(e); $("status").textContent = "Simulator not running"; $("dot").className = "dot bad"; }
+  busy = false;
+}
+async function send(name) {
+  try { await fetch("/sim/" + name, {method: "POST"}); } catch (e) { /* the next refresh shows the lost connection */ }
+  refresh();
+}
+$("play").onclick = async () => {
+  if (S && S.speed === 0 && S.status !== "ACTIVE") { await send("speed?value=1"); }
+  send(S && S.status === "ACTIVE" ? "pause" : "start");
+};
+for (const id of ["step", "restart", "next"]) $(id).onclick = () => send(id);
+for (const [v, label] of [[1, "1x"], [2, "2x"], [5, "5x"], [10, "10x"], [50, "50x"], ["max", "Max"]]) {
+  const b = document.createElement("button");
+  b.textContent = label; b.dataset.v = v; b.onclick = () => send("speed?value=" + v);
+  if (v === "max") b.title = "No waiting. Only useful with an algorithm loaded by the simulator itself";
+  $("speeds").appendChild(b);
+}
+function showTip(svg, tick, cx, cy) {
+  hover = tick; drawCharts();
+  const h = S.history[Math.min(tick, S.history.length - 1)], tip = $("tip");
+  tip.textContent = "";
+  const add = (strong, text) => { const d = document.createElement("div"), b = document.createElement("b"); b.textContent = strong; d.append(b, " " + text); tip.append(d); };
+  const title = document.createElement("div");
+  title.className = "muted"; title.textContent = tick === 300 ? "Settlement" : `Week ${Math.floor(tick / 75) + 1}, tick ${tick}`;
+  tip.append(title);
+  add(money(h[0]), "P&L"); add(signed(h[1]), `delta, limit ±${whole(S.band)}`);
+  tip.style.display = "block";
+  tip.style.left = Math.min(cx + 14, innerWidth - tip.offsetWidth - 8) + "px";
+  tip.style.top = Math.max(8, cy - tip.offsetHeight - 12) + "px";
+}
+function hideTip() { hover = null; $("tip").style.display = "none"; drawCharts(); }
+for (const id of ["pnlChart", "deltaChart"]) {
+  const svg = $(id);
+  svg.onpointermove = e => { if (svg._tickAt) showTip(svg, svg._tickAt(e.clientX - svg.getBoundingClientRect().left), e.clientX, e.clientY); };
+  svg.onpointerleave = svg.onblur = hideTip;
+  svg.onkeydown = e => {
+    const d = {ArrowLeft: -1, ArrowRight: 1}[e.key];
+    if (!d || !S) return;
+    e.preventDefault();
+    const t = Math.max(0, Math.min(S.history.length - 1, (hover === null ? S.history.length - 1 : hover) + d)), r = svg.getBoundingClientRect();
+    showTip(svg, t, r.left + svg._xOf(t), r.top + 60);
+  };
+}
+addEventListener("resize", drawCharts);
+setInterval(refresh, 200);
+refresh();
+</script>
+</body>
+</html>
