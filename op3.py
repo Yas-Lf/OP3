@@ -4,7 +4,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-GROUPS = ("environment", "experiments/v1", "experiments/v2", "experiments/expert", "experiments/forecasting")
+GROUPS = ("environment", "experiments/v1", "experiments/v2", "experiments/expert", "experiments/forecasting",
+          "experiments/dynamics", "experiments/controls")
 
 
 def source(name):
@@ -32,6 +33,8 @@ def main():
                            "resume_e5", "lower_lambda", "lower_lambda_report"],
         "experiments/forecasting": ["profit_periods", "forecast_features", "forecast_train", "forecast_replay",
                                     "forecast_finance", "forecast_audit", "forecast_report"],
+        "experiments/controls": ["control_study", "execution_stress", "control_report"],
+        "experiments/dynamics": ["switch_replay", "market_dynamics"],
         "experiments/expert": ["benchmark_v3", "forecast_oracle"],
     }
     if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
