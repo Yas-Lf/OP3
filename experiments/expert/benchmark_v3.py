@@ -9,7 +9,7 @@ from op3_env import (OP3Env, Trade, OPTIONS, DATA_DIR, OPTION_GROSS_LIMIT,
                      OPTION_NET_LIMIT, RTM_LIMIT, OPTION_MAX_TRADE, RTM_MAX_TRADE)
 
 ROOT = Path(__file__).resolve().parents[2]
-from algorithm.bots import op3_bot_v3 as bot
+import op3_bot_v3 as bot
 from algorithm.op3sim.engine import Recordings, Sim
 from functools import lru_cache
 

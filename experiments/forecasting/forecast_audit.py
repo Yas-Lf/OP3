@@ -168,7 +168,7 @@ def finish():
     paths=[DATA/f"{name}.parquet" for name in ("runs","ticks","news","options")]
     paths.extend([ROOT/"algorithm/op3sim/data/runs.npz",
                   ROOT/"algorithm/op3sim/engine.py",
-                  ROOT/"algorithm/bots/op3_bot_v3.py"])
+                  ROOT/"experiments/expert/op3_bot_v3.py"])
     paths.extend(sorted((ROOT/"experiments/forecasting").glob("*.py")))
     paths.extend([ROOT/"experiments/expert/benchmark_v3.py",ROOT/"environment/op3_env.py"])
     report["sha256"]={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}

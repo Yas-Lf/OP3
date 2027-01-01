@@ -35,7 +35,7 @@ def main():
                                     "forecast_finance", "forecast_audit", "forecast_report"],
         "experiments/controls": ["control_study", "execution_stress", "control_report"],
         "experiments/dynamics": ["switch_replay", "market_dynamics"],
-        "experiments/expert": ["benchmark_v3", "forecast_oracle"],
+        "experiments/expert": ["benchmark_v3", "forecast_oracle", "v4_ablation"],
     }
     if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
         print("Usage: python op3.py COMMAND [arguments]")

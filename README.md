@@ -2,9 +2,13 @@
 
 We use recorded RIT Options 3 markets to compare reinforcement learning with a conventional volatility strategy. The next research question is whether RL can improve the expert's portfolio decisions.
 
-## Phase 4 decision
+## Current reference · V4
 
-Keep the Phase 3 forecast and optimizer as the reference. They averaged **$904,481** across 84 validation simulations under immediate fills. Early convergence often continued, but all eight waiting rules lost money relative to switching normally. None of the 24 alternative optimizer settings or rules showed a reliable gain.
+[V4](algorithm/bots/op3_bot_v4.py) averaged **$994,763** over 84 recorded validation markets with one plan per tick and immediate fills. See [offline validation](algorithm/README.md#offline-validation) and the [component study](results/v4_ablation/README.md). Live RIT performance remains unverified.
+
+## Historical Phase 4 decision
+
+Phase 4 used the Phase 3 forecast and optimizer as its reference. They averaged **$904,481** across 84 validation simulations under immediate fills. Early convergence often continued, but all eight waiting rules lost money relative to switching normally. None of the 24 alternative optimizer settings or rules showed a reliable gain.
 
 The next research question is whether RL can adjust the optimizer’s assumptions each tick better than the fixed reference. State and action design are pending review. The execution stress tests are archived separately from this decision and live execution work is deferred.
 
@@ -39,6 +43,6 @@ Rebuild both Phase 4 charts and financial comparisons from the committed tables 
 .venv/bin/python op3.py control_report
 ```
 
-Use `op3.py` followed by the script name without its extension. For example, `.venv/bin/python op3.py lower_lambda_report --extended` rebuilds the lambda tables from local checkpoints and evaluation files. The [original bot](algorithm/bots/op3_bot_v3.py) and [replay simulator](algorithm/README.md) are bundled in `algorithm/`. The expert benchmark and Phase 3 use its packed recordings for independent replay checks against the project data. No separate checkout is needed.
+Use `op3.py` followed by the script name without its extension. For example, `.venv/bin/python op3.py lower_lambda_report --extended` rebuilds the lambda tables from local checkpoints and evaluation files. The [current bot](algorithm/bots/op3_bot_v4.py) and [replay simulator](algorithm/README.md) are bundled in `algorithm/`. The expert benchmark and Phase 3 use its packed recordings for independent replay checks against the project data. No separate checkout is needed.
 
 The simulator lives in `environment/`. Study code lives under [experiments](experiments/), grouped by research question. Reports and tables stay in `results/`. Local weights and recovery files are Git-ignored under `models/`. A fresh clone includes the findings but needs the local archives to reload trained policies.

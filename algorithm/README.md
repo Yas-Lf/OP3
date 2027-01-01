@@ -1,6 +1,13 @@
 # OP3-Algo
 
-This folder contains the reference [V3 bot](bots/op3_bot_v3.py) and its standalone simulator. Run the commands below from `algorithm/`. For the [offline benchmark](../results/benchmark_v3/README.md) and [Phase 3](../models/FORECASTING.md), use the project root instead. The simulator needs NumPy, the bot also uses SciPy, and live REST execution requires requests.
+[V4](bots/op3_bot_v4.py) is the current bot. Run the commands below from the algorithm folder. The [V3 snapshot](../experiments/expert/op3_bot_v3.py) is retained only for historical experiments. Live REST execution also needs requests.
+
+### Offline validation
+
+    python bots/backtest.py bots/op3_bot_v4.py --split validation --jobs 4
+
+[Teammate findings](bots/V4_FINDINGS.md) · [Ablation study](../results/v4_ablation/README.md)
+
 A simulator that replays the 498 recorded RIT Options 3 runs in a random order, to test trading algorithms.
 It never invents prices: every quote is one that was recorded.
 
